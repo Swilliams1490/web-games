@@ -3,9 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 SRC=${1:?folder with the working game}
-cp "$SRC"/{index.html,assets.js,bodies.js} games/laneshooter/
+cp "$SRC"/{index.html,assets.js,bodies.js} public/games/laneshooter/
 python3 - <<'P'
-p='games/laneshooter/index.html';s=open(p).read()
+p="public/games/laneshooter/index.html";s=open(p).read()
 def r(a,b):
     global s
     assert s.count(a)==1,a;s=s.replace(a,b)
