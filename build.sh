@@ -15,4 +15,14 @@ r('<button id="go">Play</button>','<button id="go">Play</button>\n<a id="home" h
 r('#go{width:100%;','#home{display:block;text-align:center;margin-top:10px;padding:9px;color:var(--dim)}#home:hover{color:var(--ink)}\n#go{width:100%;')
 open(p,'w').write(s)
 P
+# stamp the launcher with the time, only when the game really changed
+if [ -n "$(git status --porcelain public/games/laneshooter)" ]; then
+  python3 - <<'P'
+import json,datetime
+p="public/games.json";g=json.load(open(p))
+for x in g:
+    if x["id"]=="laneshooter":x["updated"]=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+open(p,"w").write(json.dumps(g,indent=2)+"\n")
+P
+fi
 echo built

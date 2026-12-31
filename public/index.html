@@ -22,8 +22,8 @@ header a,footer a{color:var(--dim)}a:hover{color:var(--ink)}
 #list img{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#0f0820}
 .t{padding:14px 16px 16px;display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:end}
 h2{margin:0;font:400 28px/1.1 "Lilita One",Rubik,sans-serif}
-.t p{margin:0}.how,.meta{color:var(--dim);font-size:14px}.how,.line{grid-column:1/-1}
-.go{background:var(--hot);color:#241000;font:400 20px/1 "Lilita One",Rubik,sans-serif;padding:12px 22px;border-radius:10px}
+.t p{margin:0}.how,.meta{color:var(--dim);font-size:14px}.how,.line,.meta,.go{grid-column:1/-1}
+.go{justify-self:start;margin-top:8px;background:var(--hot);color:#241000;font:400 20px/1 "Lilita One",Rubik,sans-serif;padding:12px 22px;border-radius:10px}
 #list.one{grid-template-columns:1fr}#list.one .t{padding:18px 22px 22px}#list.one h2{font-size:40px}#list.one img{max-height:62vh}
 footer{padding-block:0 28px;color:var(--dim);font-size:14px}
 @media(min-width:900px){#list.one a{display:grid;grid-template-columns:1.7fr 1fr}#list.one img{height:100%;max-height:none}#list.one .t{align-content:center;grid-template-columns:1fr;padding:34px;gap:12px}#list.one .line{font-size:19px}#list.one .go{justify-self:start;font-size:24px;padding:15px 34px;margin-top:8px}}
@@ -39,8 +39,8 @@ const best=g=>{try{return JSON.parse(localStorage.getItem(g.save)||'{}').best||0
 fetch('games.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(gs=>{
   const L=document.getElementById('list');L.className=gs.length===1?'one':'';
   for(const g of gs){const li=el('li'),a=el('a'),i=el('img'),t=el('div','t'),b=best(g);a.href='games/'+g.id+'/';i.src=a.href+'cover.jpg';i.alt='';i.width=1120;i.height=700;
-    const d=new Date(g.updated+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-    t.append(el('h2','',g.name),el('p','line',g.line),el('p','how',g.how),el('p','meta',(b>1?g.best+': '+b+'. ':'')+'Updated '+d),el('span','go','Play'));a.append(i,t);li.append(a);L.append(li)}
+    const d=new Date(g.updated).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+    t.append(el('h2','',g.name),el('p','line',g.line),el('p','how',g.how),...(b>1?[el('p','meta',g.best+': '+b)]:[]),el('p','meta','Last updated '+d),el('span','go','Play'));a.append(i,t);li.append(a);L.append(li)}
 }).catch(()=>{document.querySelector('main').append(el('p','','The game list did not load. Check your connection and refresh.'))});
 }
 </script></body></html>
