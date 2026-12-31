@@ -102,6 +102,13 @@ const T={
   TOUGH:.02,        // extra enemy health per step
   LIFE:7,           // levels per bonus life
   MAXLIFE:5,
+  /* SLICK: level 1, then every 4th level. n counts his returns (level 4 = 1, level 8 = 2...) */
+  SLICKHP:n=>n?1.45:2,                          // health, times a normal boss
+  SLICKDMG:n=>Math.min(.8,.5+.03*n),              // share of the squad a strike can take
+  SLICKRAD:n=>1.8,                                // how wide a strike is (a bomb is 1.4)
+  SLICKREST:n=>n?Math.max(.68,.8-.02*n):.75,      // time between attacks, times normal
+  SLICKCHAIN:n=>n<1?1:n<3?2:3,                    // strikes in a row
+  SLICKWARN:n=>Math.max(1,1.25-.04*n),            // seconds of warning
   BOSS_HOLD:-13
 };
 const GUNS=[
@@ -369,7 +376,7 @@ const zA=V(),zB=V(),zC=V();function drawZaps(dt){zaps=zaps.filter(z=>(z.t+=dt)<z
     zP.set([a.x+zC.x,a.y+zC.y,a.z+zC.z,a.x-zC.x,a.y-zC.y,a.z-zC.z,b.x+zC.x,b.y+zC.y,b.z+zC.z,b.x-zC.x,b.y-zC.y,b.z-zC.z],e);zU.set([1,f,0,-1,f,0,1,f,0,-1,f,0],e)}}zG.setDrawRange(0,k*6);zG.attributes.position.needsUpdate=zG.attributes.aU.needsUpdate=true}
 /* what pours out of SLICK: hands to road, hand to hand, crackle off his shoulders */
 let zT=0;const slkP=(x,y,z)=>boss.m.localToWorld(V(x,y,z)),slkH=k=>slkP(k*.6,1.3,-.27);
-function slkArc(dt){if(boss.dead||!boss.slick||sim)return;boss.m.updateMatrixWorld();zT-=dt;if(zT>0)return;zT=rnd(.045,.09);for(const k of R()<.55?[-1,1]:[R()<.5?-1:1]){const h=slkH(k),u=R();
+function slkArc(dt){if(boss.dead||!boss.slick||sim)return;boss.m.updateMatrixWorld();zT-=dt;if(zT>0)return;zT=rnd(.045,.09)/(1+Math.min(1,boss.sn*.12));for(const k of R()<.55?[-1,1]:[R()<.5?-1:1]){const h=slkH(k),u=R();
   if(u<.5)bolt(h,V(h.x+rnd(-2.2,2.2),.05,h.z+rnd(-.5,3)),.085,.2,.2,.14);else if(u<.68)bolt(h,slkH(-k),.07,.18,.16,.1);else bolt(slkP(k*rnd(.05,.2),rnd(1.1,1.68),0),slkP(k*rnd(.5,1.1),rnd(1.2,2.15),rnd(-.4,.4)),.065,.18,.22,.12);
   puff(h.x,h.y,h.z,.5,[1.5,.8,3.8],{g:1,a:.8,T:.14,vy:0,gr:.3});if(R()<.35)snd('arc')}}
 
@@ -579,9 +586,10 @@ function spawnRow(k){const e=eff(),L=S.level,z=ZS,side=R()<.5?-1:1;
   else if(k==='elite'){if(tier()>1&&R()<.5)elite(-side*rnd(1.5,3),z-5,Math.ceil(e*.6));elite(side*rnd(0,2.5),z,Math.ceil(e*(.75+Math.min(L,20)*.015)));swarm(z-3,Math.min(8+L,Math.ceil(e*.4)),Math.max(1,e*.4/(8+L)))}
   else if(k==='saw'){saw(z);if(tier()>1&&R()<.6)saw(z-6);swarm(z-5,Math.min(8+L,Math.ceil(e*.5)),Math.max(1,e*.5/(8+L)))}}
 
-function spawnBoss(){const hp=Math.ceil(eff()*(10+Math.min(S.level,20)*.3)),slk=S.level===1,odd=S.level%2&&!slk,bs=slk?SLK:FOE[odd?4:5].S,m=new THREE.Mesh(bs.geo(0),bs.mat({emissive:0x000000,side:odd?THREE.DoubleSide:THREE.FrontSide}));{m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.customDepthMaterial=bs.depth;}m.scale.setScalar(slk?3.15:odd?3.1:3.3);if(!sim)scene.add(m);boss={x:0,z:ZS+20,hp,max:hp,m,t:2,add:5,fl:0,ry:Math.PI,slick:slk,name:slk?'SLICK':BOSSES[(S.level-1)%BOSSES.length]};$('bn').textContent=boss.name;$('boss').hidden=sim;toast('Boss: '+boss.name);snd('boom')}
+const ROMAN=n=>{let o='';for(const[v,c]of[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){o+=c;n-=v}return o};
+function spawnBoss(){const slk=S.level===1||S.level%4===0,sn=S.level===1?0:S.level/4,hp=Math.ceil(eff()*(10+Math.min(S.level,20)*.3)*(slk?T.SLICKHP(sn):1)),odd=S.level%2&&!slk,bs=slk?SLK:FOE[odd?4:5].S,m=new THREE.Mesh(bs.geo(0),bs.mat({emissive:0x000000,side:odd?THREE.DoubleSide:THREE.FrontSide}));{m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.customDepthMaterial=bs.depth;}m.scale.setScalar(slk?3.15+Math.min(.3,sn*.05):odd?3.1:3.3);if(!sim)scene.add(m);boss={x:0,z:ZS+20,hp,max:hp,m,t:2,add:5,fl:0,ry:Math.PI,slick:slk,sn,q:[],name:slk?'SLICK'+(sn?' '+ROMAN(sn+1):''):BOSSES[(S.level-1)%BOSSES.length]};$('bn').textContent=boss.name;$('boss').hidden=sim;toast('Boss: '+boss.name);snd('boom')}
 const gRing=new THREE.RingGeometry(.82,1,32),gDisc=new THREE.CircleGeometry(1,32),gBomb=merge([[sph(.38),'#2a2238',0,0,0],[cyl(.08,.08,.22,6),'#ffb257',0,.42,0]]),mBomb=vmat();
-function bomb(x){const g=new THREE.Group(),a=new THREE.Mesh(gRing,gm(0xff3d55,.95)),b=new THREE.Mesh(gDisc,gm(0xff3d55,.32));a.rotation.x=b.rotation.x=-Math.PI/2;a.scale.setScalar(1.5);a.position.y=b.position.y=.05;const c=mesh(gBomb,mBomb),zap=boss.slick;if(zap)c.visible=false;g.add(a,b,c);g.position.set(x,0,0);ent({k:'bomb',zap,x,z:0,t:0,T:1.25,b,c,sx:boss.x-x,sz:boss.z},g)}
+function bomb(x){const g=new THREE.Group(),a=new THREE.Mesh(gRing,gm(0xff3d55,.95)),b=new THREE.Mesh(gDisc,gm(0xff3d55,.32));a.rotation.x=b.rotation.x=-Math.PI/2;a.scale.setScalar(boss.slick?T.SLICKRAD(boss.sn)*1.07:1.5);a.position.y=b.position.y=.05;const c=mesh(gBomb,mBomb),zap=boss.slick;if(zap)c.visible=false;g.add(a,b,c);g.position.set(x,0,0);ent({k:'bomb',zap,x,z:0,t:0,T:zap?T.SLICKWARN(boss.sn):1.25,d:zap?T.SLICKDMG(boss.sn):.3,rr:zap?T.SLICKRAD(boss.sn):1.4,b,c,sx:boss.x-x,sz:boss.z},g)}
 
 /* ---- damage ---- */
 function killBot(b){b.dead=true;b.lab?.kill();const f=FOE[b.ty];burst(b.x,.7*b.s,b.z,f.o?0x5c5348:0xd42222,b.elite?14:3);fall(I.foe[b.ty],b,f.S.T.value,1);coins(b.elite?5:.35);if(b.elite&&b.z<-2&&R()<.21)shieldDrop(clamp(b.x,-3.2,3.2),b.z);snd('thud');if(R()<.12||b.elite)snd('growl')}
@@ -650,13 +658,13 @@ function step(dt){time+=dt;if(mode==='play'&&pcT<90){const was=pcT;pcT+=dt;if(wa
         else if(e.kind==='rate'){rateMul*=1+v/100;pop('Rate +'+v+'%',px,2.6,-1,'#ffc27a',1.6);snd('gate')}
         else{pop((v>=0?'+':'−')+Math.abs(v),px,2.6,-1,v>=0?'#8fe4ff':'#ff8b98',1.8);snd(v>=0?'gate':'bad');if(v<0)shake=.6;addSquad(v)}}}}
     else if(e.k==='saw'){e.x=Math.sin(time*1.5+e.ph)*3.3;if(live)for(const u of[...units])if(Math.hypot(u.x-e.x,u.z-e.z)<e.r+.15){e.max??=Math.max(2,Math.ceil(units.length*.4));if((e.got=(e.got||0)+1)>e.max)break;loseUnit(u)}} // a saw can take 40% of the squad at most
-    else if(e.k==='bomb'){e.t+=dt;if(e.t>=e.T){e.dead=true;if(e.zap&&boss&&!sim){const h=slkH(e.x>boss.x?-1:1);bolt(h,V(e.x,.05,0),.2,.34,.1,.3);bolt(h,V(e.x,.05,0),.1,.26,.16,.2);for(let i=0;i<5;i++)bolt(V(e.x,.08,0),V(e.x+rnd(-1.7,1.7),rnd(.05,.7),rnd(-1.5,1.5)),.06,.3,.22,0);puff(e.x,.5,0,1.7,[1.6,.9,4],{g:1,a:1,T:.22,gr:.4})}burst(e.x,.4,0,e.zap?0xa98bff:0xff8a3d,e.zap?14:22);shake=Math.max(shake,e.zap?.4:.6);snd(e.zap?'zap':'boom');if(live){let n=0,max=Math.ceil(units.length*.3)+1;for(const u of[...units])if(n<max&&Math.hypot(u.x-e.x,u.z)<1.4){n++;loseUnit(u)}}}}
+    else if(e.k==='bomb'){e.t+=dt;if(e.t>=e.T){e.dead=true;if(e.zap&&boss&&!sim){const h=slkH(e.x>boss.x?-1:1);bolt(h,V(e.x,.05,0),.2,.34,.1,.3);bolt(h,V(e.x,.05,0),.1,.26,.16,.2);for(let i=0;i<5;i++)bolt(V(e.x,.08,0),V(e.x+rnd(-1.7,1.7),rnd(.05,.7),rnd(-1.5,1.5)),.06,.3,.22,0);puff(e.x,.5,0,1.7,[1.6,.9,4],{g:1,a:1,T:.22,gr:.4})}burst(e.x,.4,0,e.zap?0xa98bff:0xff8a3d,e.zap?14:22);shake=Math.max(shake,e.zap?.4:.6);snd(e.zap?'zap':'boom');if(live){let n=0,max=Math.ceil(units.length*e.d)+1;for(const u of[...units])if(n<max&&Math.hypot(u.x-e.x,u.z)<e.rr){n++;loseUnit(u)}}}}
     else if(e.k==='shield'){if(live&&units.some(u=>Math.hypot(u.x-e.x,u.z-e.z)<.95)){e.dead=true;if(S.sh<shCap()){S.sh++;save();pop('Shield '+S.sh+'/'+shCap(),e.x,2.4,-.5,'#9fe6ff',1.4);snd('shget');puff(e.x,1.1,0,1.3,[.6,2.6,4.4],{g:1,a:1,T:.25,gr:.8})}else pop('Shields full',e.x,2.4,-.5,'#c3d3e2',1.1)}}
     else if(live)for(const u of[...units])if(Math.hypot(u.x-e.x,u.z-e.z)<e.r+.12)loseUnit(u);
     if(e.z>9)e.dead=true}
   ents=ents.filter(e=>{if(e.dead)killMesh(e);return !e.dead});
   if(boss&&!boss.dead){boss.fl-=dt;if(boss.z<T.BOSS_HOLD)boss.z=Math.min(T.BOSS_HOLD,boss.z+(mv+2*dt));
-    if(live){boss.x+=clamp(Math.sin(time*.7)*2.4-boss.x,-1.6*dt,1.6*dt);if(boss.z>-22){boss.t-=dt;if(boss.t<=0){boss.t=Math.max(.75,2.3-S.level*.05-Math.max(0,tier()-3)*.09);bomb(px);if(S.level>3&&R()<.5)bomb(clamp(px+(R()<.5?-2.6:2.6),-3.6,3.6))}
+    if(live){boss.q=boss.q.filter(v=>v>0);boss.q=boss.q.map(v=>{v-=dt;if(v<=0)bomb(px);return v});boss.x+=clamp(Math.sin(time*.7)*2.4-boss.x,-1.6*dt,1.6*dt);if(boss.z>-22){boss.t-=dt;if(boss.t<=0){boss.t=Math.max(.75,2.3-S.level*.05-Math.max(0,tier()-3)*.09);bomb(px);if(boss.slick){boss.t*=T.SLICKREST(boss.sn);boss.t+=.5*(T.SLICKCHAIN(boss.sn)-1);for(let i=1;i<T.SLICKCHAIN(boss.sn);i++)boss.q.push(.5*i)}else if(S.level>3&&R()<.5)bomb(clamp(px+(R()<.5?-2.6:2.6),-3.6,3.6))}
       boss.add-=dt;if(boss.add<=0){boss.add=5.5;swarm(boss.z-4,6+S.level,Math.max(1,eff()*.45/(6+S.level)))}}}}
   if(mode==='won'||mode==='lost'){endT-=dt;if(endT<=0&&!sim)finish()}}
 
@@ -682,7 +690,7 @@ function draw(dt){bridge();water.material.uniforms.t.value=time;let k=0;const ru
     else if(e.k==='gate')e.lab.material.opacity=e.used?.3:1;
     else if(e.k==='shield'){e.m2.rotation.y=time*2.2;e.m2.position.y=1.15+Math.sin(time*3)*.12}
     else if(e.k==='saw'){e.s.rotation.y=time*12;e.t.position.x=-e.x}
-    else if(e.k==='bomb'){const q=e.t/e.T;e.b.scale.setScalar(1.5*q+.01);if(e.zap&&mode==='play'&&R()<dt*(4+16*q)){const a=R()*6.28;bolt(V(e.x+Math.cos(a)*1.4,.05,Math.sin(a)*1.4),V(e.x+Math.cos(a+1.2)*1.4,.05+R()*.5,Math.sin(a+1.2)*1.4),.045,.16,.18,0)}e.c.position.set(e.sx*(1-q),Math.sin(q*Math.PI)*6+2.5*(1-q),e.sz*(1-q));e.c.rotation.x=time*8}}
+    else if(e.k==='bomb'){const q=e.t/e.T;e.b.scale.setScalar(e.rr*1.07*q+.01);if(e.zap&&mode==='play'&&R()<dt*(4+16*q)){const a=R()*6.28;bolt(V(e.x+Math.cos(a)*e.rr,.05,Math.sin(a)*e.rr),V(e.x+Math.cos(a+1.2)*e.rr,.05+R()*.5,Math.sin(a+1.2)*e.rr),.045,.16,.18,0)}e.c.position.set(e.sx*(1-q),Math.sin(q*Math.PI)*6+2.5*(1-q),e.sz*(1-q));e.c.rotation.x=time*8}}
   if(boss){boss.m.visible=!boss.dead;boss.kb=(boss.kb||0)+((boss.fl>0?1:0)-(boss.kb||0))*Math.min(1,dt*14);boss.m.position.set(boss.x+(boss.fl>0?Math.sin(time*70)*.025:0),Math.abs(Math.sin(time*5))*.12,boss.z-.14*boss.kb);boss.m.rotation.set(0,boss.ry+Math.sin(time*2)*.12,Math.sin(time*5)*.04);boss.m.material.emissive.setHex(boss.slick?0x07040f:0);if(mode==='play')slkArc(dt)}
   drawZaps(mode==='pause'?0:dt);
   for(let i=pops.length;i--;){const p=pops[i];p.t+=dt;p.s.position.y+=dt*2.2;p.s.material.opacity=clamp(2.2-p.t*2,0,1);if(p.t>1.1){p.s.kill();pops.splice(i,1)}}
@@ -735,6 +743,6 @@ let last=0;function frame(n){requestAnimationFrame(frame);const raw=(n-last)/100
 const ready=()=>{squad=1+S.squad;sync();menu(S.level>1?'Level '+S.level:'LaneShooter','Slide with the mouse or a finger. Shoot barrels for soldiers, pods for guns, and bad gates until they turn good. Enemies that get past cost you men. Left click slows you down, then you sprint. Right click uses a blue shield and blocks everything for a moment. You can hold 5 at first, fewer as you go, and each new round takes one away. Three lives, plus one every 7 levels.','Play');requestAnimationFrame(frame)};
 Promise.race([document.fonts.load('40px "Lilita One"'),new Promise(r=>setTimeout(r,1500))]).then(ready,ready);
 /* used only for balance testing from the console */
-window.laneTest={pace,get pc(){return[pcT,pcV,dist]},get au(){return{AC,OUT,snd,SND,music,vols}},fixQ(i=0){holdQ=true;setQ(i)},get q(){return{ql,qLock,sharp:sharp()}},feed(ms,n){for(let i=0;i<n;i++)quality(ms/1000)},get info(){return{tris:ren.info.render.triangles,soldier:SQ.map(q=>q.n0/3),foe:FOE.map(f=>(f.S.n0||0)/3),ql}},get s(){return{mode,squad,gun,row,dist,bots,ents,boss,px,S,plan,dps:dps()}},set tx(v){tx=clamp(v,-3,3)},step,start,set sim(v){sim=v},reset(){mode='menu'},set S(v){if('hold' in v)noFire=v.hold;const{hold,...q}=v;Object.assign(S,q)}};
+window.laneTest={T,pace,get pc(){return[pcT,pcV,dist]},get au(){return{AC,OUT,snd,SND,music,vols}},fixQ(i=0){holdQ=true;setQ(i)},get q(){return{ql,qLock,sharp:sharp()}},feed(ms,n){for(let i=0;i<n;i++)quality(ms/1000)},get info(){return{tris:ren.info.render.triangles,soldier:SQ.map(q=>q.n0/3),foe:FOE.map(f=>(f.S.n0||0)/3),ql}},get s(){return{mode,squad,gun,row,dist,bots,ents,boss,px,S,plan,dps:dps()}},set tx(v){tx=clamp(v,-3,3)},step,start,set sim(v){sim=v},reset(){mode='menu'},set S(v){if('hold' in v)noFire=v.hold;const{hold,...q}=v;Object.assign(S,q)}};
 }
 </script></body></html>
