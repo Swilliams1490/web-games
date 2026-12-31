@@ -1,0 +1,18 @@
+#!/bin/bash
+# Copies the working game into the site: local three.js, plus a way back to the launcher.
+set -e
+cd "$(dirname "$0")"
+SRC=${1:?folder with the working game}
+cp "$SRC"/{index.html,assets.js,bodies.js} games/laneshooter/
+python3 - <<'P'
+p='games/laneshooter/index.html';s=open(p).read()
+def r(a,b):
+    global s
+    assert s.count(a)==1,a;s=s.replace(a,b)
+r('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js','../../lib/three-0.160.0.min.js')
+r('<title>LaneShooter</title>','<title>LaneShooter</title>\n<link rel="icon" href="../../icon.svg">\n<meta property="og:title" content="LaneShooter"><meta property="og:description" content="Run the bridge, grow your squad, beat the boss."><meta property="og:image" content="https://play.swilliams.xyz/games/laneshooter/cover.jpg">')
+r('<button id="go">Play</button>','<button id="go">Play</button>\n<a id="home" href="../../">All games</a>')
+r('#go{width:100%;','#home{display:block;text-align:center;margin-top:10px;padding:9px;color:var(--dim)}#home:hover{color:var(--ink)}\n#go{width:100%;')
+open(p,'w').write(s)
+P
+echo built
