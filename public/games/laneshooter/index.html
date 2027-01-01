@@ -240,11 +240,12 @@ const RW=k=>S.tree[k]||0,TR=k=>S.po?0:RW(k),spent=()=>Object.keys(T.TREE).reduce
 const lvl=k=>S[k]+T.TREELV*TR('lv'); // an upgrade with the free levels from the tree on top. Prices only count the bought ones
 const HC=()=>S.df===3,SURV=['hit','shield','heart','arm'],NOHC=['ht','bs','bh','lp'],TE=k=>HC()?0:TR(k); // Hardcore: Hard, with one life and 2 shields. The Survival branch and these Dog Tag items are off
 const maxLife=()=>HC()?1:T.MAXLIFE+(S.bh?1:0)+TR('heart'); // one more once the heart slot is bought
-const perkOn=()=>Object.keys(T.TREE).some(k=>k!=='easy'&&RW(k)&&!(HC()&&(k==='head'||SURV.includes(k)))),perkRun=()=>!!S.mk||!S.po&&perkOn(); // a run with perks on, a token buy back or an ad heart goes on the Perks lists, the rest on Clean
+const perkOn=()=>Object.keys(T.TREE).some(k=>k!=='easy'&&RW(k)&&!(HC()&&(k==='head'||SURV.includes(k)))),perkRun=()=>!!S.mk||!S.po&&perkOn(); // a run with perks on, or a token buy back goes on the Perks lists, the rest on Clean. The one-time ad heart does not count
 try{const o=JSON.parse(localStorage.getItem('laneshooter.v1')||'{}');Object.assign(S,o);if(!('ge'in o))S.ge=S.st===1?Math.max(0,S.coins-T.TREEGOLD*RW('gold')):0;if(!('rt'in o)&&(S.level>1||S.dl))S.rt=-1;
   if('lives' in o)S.fresh=0;if(!S.vv)for(const k of['vm','vg','ve'])if(k in o)S[k]=Math.min(100,o[k]*2)}catch{}
 if(!S.lx)S.lives=Math.min(maxLife(),S.fresh===0?S.lives+2:S.lives); // saves from when a run had 3 lives get the 2 extra once
-delete S.fresh;if(S.bank)S.won=Math.max(S.won,S.bank);delete S.bank;if(S.dv<2){if(S.level>1||S.dl)S.df=Math.max(0,S.df-1);S.dv=2} // the difficulties moved up one: a run in progress keeps the game it had
+delete S.fresh;if(S.mk&&!S.cs)S.mk=0; // only the ad heart set it without tokens, and that no longer counts
+if(S.bank)S.won=Math.max(S.won,S.bank);delete S.bank;if(S.dv<2){if(S.level>1||S.dl)S.df=Math.max(0,S.df-1);S.dv=2} // the difficulties moved up one: a run in progress keeps the game it had
 if(S.hf)S.sh++;delete S.hf;delete S.b1;S.lives=Math.min(S.lives,maxLife());S.lx=1;S.vv=2;delete S.hold; // slider scale 2: half the old travel, so older saves are doubled once to sound the same
 const save=()=>{try{localStorage.setItem('laneshooter.v1',JSON.stringify(S))}catch{}};
 
@@ -1149,7 +1150,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-01T20:52:54Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-01T21:01:38Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1215,11 +1216,11 @@ let adTick=0;const adLeft=()=>Math.ceil((S.adt-Date.now())/1000); // S.adt: when
 function adLook(){const on=S.off===2&&adOk(),n=adLeft(),b=$('adb');$('ad').hidden=!on||!!S.adt;b.hidden=!on||!S.adt;$('con').disabled=on&&n>0;b.className='ad '+(n>0?'wait':'ready');b.disabled=n>0;const t=n>0?'Your heart in '+n:'Accept your heart';if(b.textContent!==t)b.textContent=t;if(on&&S.adt&&n>0){if(!adTick)adTick=setInterval(adLook,200)}else if(adTick){clearInterval(adTick);adTick=0;if(on)snd('gate')}}
 const adStop=()=>{S.adt=0;clearInterval(adTick);adTick=0;vols()}; // the music is off from opening the ad until this
 $('ad').onclick=e=>{audio();if(S.off!==2||S.adt||!adOk())return e.preventDefault();S.adt=Date.now()+T.ADWAIT*1000;save();vols();setTimeout(adLook,60)}; // the link opens the video, then goes away
-$('adb').onclick=()=>{if(S.off!==2||!S.adt||adLeft()>0)return;audio();adStop();$('cont').hidden=true;S.off=0;S.tree={...S.tree,ad:1};S.pv++;S.lives=lastL=1;S.mk=1;save();pushPerm();earn('ad');scores(S.level);snd('tokrise');menu('Back in it','Thanks for watching. You have one heart, so make it count.','Try level '+S.level+' again');hud()};
+$('adb').onclick=()=>{if(S.off!==2||!S.adt||adLeft()>0)return;audio();adStop();$('cont').hidden=true;S.off=0;S.tree={...S.tree,ad:1};S.pv++;S.lives=lastL=1;save();pushPerm();earn('ad');scores(S.level);snd('tokrise');menu('Back in it','Thanks for watching. You have one heart, so make it count.','Try level '+S.level+' again');hud()};
 const boxUp=(h,p,no,yes)=>{menu('Squad wiped out','','');$('menu').hidden=true;$('coh').textContent=h;$('cop').textContent=p;$('con').textContent=no;$('coy').hidden=!yes;$('coy').textContent=yes;adLook();const e=$('cont');e.hidden=false;e.inert=true;setTimeout(()=>{e.inert=false;e.focus()},700)};
 const own=()=>S.bt-S.cs,canCont=()=>!HC()&&!S.cs&&S.level>=T.CONT.from&&own()>=T.CONT.cost&&bank()>=T.CONT.cost; // own: tokens found this run and not spent on going on
 function offer(){const n=T.CONT.cost;boxUp('Keep this run going?',`You're out of hearts on level ${S.level}. Spend ${n} of the ${own()} Boss Tokens you found this run to get ${T.CONT.hearts} hearts and keep this run going? You can do this once per run.${perkRun()?'':' It moves this run to the Perks board.'}`,'End run',`Spend ${n} tokens`)}
-function lastChance(){S.off=2;save();boxUp('Game over',`You reached level ${S.level} and you're out of hearts. Nothing is gone until you play again.${perkRun()?'':' Taking the heart moves this run to the Perks board.'}`,'Play again','')}
+function lastChance(){S.off=2;save();boxUp('Game over',`You reached level ${S.level} and you're out of hearts. Nothing is gone until you play again.`,'Play again','')}
 function offered(yes){if($('cont').hidden)return;const was=S.off,L=S.level;$('cont').hidden=true;S.off=0;adStop();audio();if(was===2){scores(L,true);gameOver(L);goText('Play');squad=1+lvl('squad');units=[];sync();return hud()}if(yes&&canCont()){S.tree={...S.tree,used:RW('used')+T.CONT.cost};S.cs+=T.CONT.cost;S.mk=1;S.pv++;S.lives=lastL=Math.min(maxLife(),T.CONT.hearts);save();pushPerm();scores(L);tokShow();snd('tokrise');menu('Back in it',`You have ${S.lives} hearts and your run goes on. ${own()} Boss Token${own()===1?'':'s'} left from this run.`,'Try level '+L+' again')}else if(adOk())return lastChance();else{scores(L,true);gameOver(L)}hud()}
 const newBest=L=>(S.st===1||L>S.st)&&S.b0>0&&L>S.b0; // b0: the best level when this run began
 function recap(t,L,nb,bt,b){const n=S.lb?S.lb.n:0;menu(t,'',b);const e=$('rec');e.hidden=false;e.innerHTML=`<div class="l${nb?' nb':''}"><small>You reached</small><b>Level ${L}</b><small>${nb?'New best!':''}</small></div><div class="g${n?'':' z'}"><i>${goldI}</i><b>+${n.toLocaleString()}</b><small>gold went to your bank</small></div><div class="t${bt?'':' z'}"><i><img src="${tokArt.toDataURL()}" width="34" height="34" alt=""></i><b>${bt}</b><small>Boss Token${bt===1?'':'s'} collected</small></div>`}

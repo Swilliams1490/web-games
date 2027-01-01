@@ -116,7 +116,7 @@ export class Scores extends DurableObject {
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "diff")) this.sql.exec("ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1");
     // seconds played; empty for runs from before it was kept
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "secs")) this.sql.exec("ALTER TABLE runs ADD COLUMN secs INTEGER");
-    // 1 when the run had perks on or took an extra heart. Those have their own lists
+    // 1 when the run had perks on or bought hearts with tokens. Those have their own lists
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "perk")) this.sql.exec("ALTER TABLE runs ADD COLUMN perk INTEGER NOT NULL DEFAULT 0");
     // Jan 1 2027: every difficulty moved up one (old normal is easy now). Runs moved with it once; `was` keeps where they came from.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "was")) {
@@ -141,6 +141,23 @@ export class Scores extends DurableObject {
         for (const [diff, level, squad, secs] of [[0, 34, 2720, null], [0, 14, 518, null], [1, 2, 43, 108], [1, 1, 1, null], [3, 23, 1480, 1524], [3, 1, 98, 43]])
           this.sql.exec("INSERT INTO runs (run, level, squad, at, name, done, diff, secs) VALUES (?, ?, ?, ?, 'Swilliams', 1, ?, ?)", newToken().slice(0, 24), level, squad, Date.now(), diff, secs);
         this.sql.exec("INSERT INTO once (k) VALUES ('og-swilliams')");
+      });
+    }
+    // Jan 1 2027: the one-time ad heart no longer moves a run to the Perks lists. Runs it had moved go back, once: all of them for a player
+    // who owns no perks, or the top one for a player whose clean level 20 award shows it was clean before the heart.
+    if (!this.sql.exec("SELECT 1 FROM once WHERE k = 'heart-clean'").toArray().length) {
+      ctx.storage.transactionSync(() => {
+        for (const { id, tree, ach } of this.sql.exec("SELECT id, tree, ach FROM players").toArray()) {
+          const t = JSON.parse(tree);
+          if (!t.ad) continue;
+          const runs = this.sql.exec("SELECT run FROM runs WHERE player = ? AND perk = 1 AND diff < 3 AND level > 14 ORDER BY level DESC", id).toArray();
+          const back = !Object.keys(t).some((k) => t[k] && !["used", "ad", "easy"].includes(k)) ? runs : ach.includes('"cl20"') ? runs.slice(0, 1) : [];
+          for (const { run } of back) {
+            this.sql.exec("UPDATE runs SET perk = 0 WHERE run = ?", run);
+            this.sql.exec("INSERT OR IGNORE INTO once (k) VALUES (?)", "heart:" + run); // a page opened before this still reports it as a perk run
+          }
+        }
+        this.sql.exec("INSERT INTO once (k) VALUES ('heart-clean')");
       });
     }
     this.on = new Map(); // in memory only: games open right now, by a random id, and when each last checked in
@@ -327,7 +344,8 @@ export class Scores extends DurableObject {
     if (secs) this.sql.exec("UPDATE runs SET secs = max(coalesce(secs, 0), ?) WHERE run = ?", secs, run);
     // pages from before the two lists don't say: go by what the player owns
     const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad" && k !== "easy");
-    if (perks === true || (perks === undefined && owns())) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
+    const heart = level < 54 && this.sql.exec("SELECT 1 FROM once WHERE k = ?", "heart:" + run).toArray().length;
+    if (!heart && (perks === true || (perks === undefined && owns()))) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
     this.sql.exec("UPDATE runs SET name = ?, player = ? WHERE run = ?", who.name, who.id, run);
     this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, who.id);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
