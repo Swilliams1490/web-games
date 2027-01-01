@@ -12,6 +12,8 @@ const cleanName = (v) => {
   const n = [...v.normalize("NFKC").replace(/[^\p{L}\p{N} ._'-]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 12).join("").trim();
   return n && !rude.hasMatch(n) && !rude.hasMatch(n.replace(/[ ._'-]/g, "")) ? n : "";
 };
+// The owner's test name: the run shows while it is being played and is removed when it ends.
+const TEST = "swilltest";
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
 export default {
@@ -75,6 +77,8 @@ export class Scores extends DurableObject {
     );
     if (name !== null) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
+    // finished test runs go now, ones left open go after a day
+    this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
     this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
     return this.top(run);
