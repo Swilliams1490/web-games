@@ -31,7 +31,7 @@ export default {
       let b;
       try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
       if (!b || typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
-      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, request.headers.get("cf-connecting-ip") || "", b.done === true);
+      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, request.headers.get("cf-connecting-ip") || "", b.done === true, [0, 1, 2].includes(b.diff) ? b.diff : 1);
       return result ? json(result) : json({ error: "slow down" }, 429);
     }
     return json({ error: "method" }, 405);
@@ -45,15 +45,20 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS runs (run TEXT PRIMARY KEY, level INTEGER NOT NULL, squad INTEGER NOT NULL, at INTEGER NOT NULL)");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "name")) this.sql.exec("ALTER TABLE runs ADD COLUMN name TEXT NOT NULL DEFAULT ''");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "done")) this.sql.exec("ALTER TABLE runs ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
+    // 0 easy, 1 normal, 2 hard. Runs from before there was a choice are normal.
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "diff")) this.sql.exec("ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1");
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
 
   top(run) {
-    const rows = this.sql.exec("SELECT run, level, squad, name FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 10").toArray();
-    return { top: rows.map(({ level, squad, name }) => ({ level, squad, name })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
+    const boards = [0, 1, 2].map((diff) => {
+      const rows = this.sql.exec("SELECT run, level, squad, name FROM runs WHERE diff = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff).toArray();
+      return { top: rows.map(({ level, squad, name }) => ({ level, squad, name })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
+    });
+    return { ...boards[1], boards }; // top and me on their own are the normal list, for pages opened before the three lists
   }
 
-  add(run, level, squad, name, ip, done) {
+  add(run, level, squad, name, ip, done, diff) {
     const now = Date.now(), minute = Math.floor(now / 60000);
     if (this.minute !== minute) { this.minute = minute; this.hits.clear(); }
     const n = (this.hits.get(ip) || 0) + 1;
@@ -65,13 +70,13 @@ export class Scores extends DurableObject {
     if (old?.done) return this.top(run); // the run is over: its score and name are locked
     if (level > (old ? old.level + 3 : 60)) return this.top(run);
     this.sql.exec(
-      "INSERT INTO runs (run, level, squad, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(run) DO UPDATE SET level = max(level, ?2), squad = max(squad, ?3), at = CASE WHEN ?2 > level OR ?3 > squad THEN ?4 ELSE at END",
-      run, level, squad, now,
+      "INSERT INTO runs (run, level, squad, at, diff) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(run) DO UPDATE SET level = max(level, ?2), squad = max(squad, ?3), at = CASE WHEN ?2 > level OR ?3 > squad THEN ?4 ELSE at END",
+      run, level, squad, now, diff,
     );
     if (name !== null) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
     // keep the table small
-    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 100)", now - 3 * 86400000);
+    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
     return this.top(run);
   }
 }
