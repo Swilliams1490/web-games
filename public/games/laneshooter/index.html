@@ -208,7 +208,7 @@ const T={
   RABID:3,      // Rabid Red Squirrel: seconds a bite keeps costing men
   RABIDT:.3, RABIDN:.013, // how often, and what share of the squad each time. A shield cures it
   POISON:3, POISONN:.0025, // Doctor Noah: seconds his gas keeps costing men, and the share each time
-  STICKRAD:2.75, STICKOFF:1, // Ricky: how wide his hit is (1.4 is a normal boss), and how far from the middle of the road it can land
+  STICKRAD:2.2, STICKOFF:1, // Ricky: how wide his hit is (1.4 is a normal boss), and how far from the middle of the road it can land
   HOGRAD:2.6, HOGOFF:1.2, // Hometown Hero: how wide his belly flop hits, and how far from the middle he can land
   SWAT:2.92, SWATOFF:.98, SWATT:1.45, // The Terrible Tabby: her swat covers this much to each side of its middle (three quarters of the road), and the seconds until it lands
   GAS:1, GASRATE:.82,   // Doctor Noah's gas: seconds it lasts, and how fast you shoot while it does
@@ -1012,7 +1012,7 @@ function sync(){const n=Math.min(squad,T.MAXDRAW);while(units.length<n){const q=
 function addSquad(n){if(mode!=='play')return;squad=Math.max(0,Math.round(squad+n));sqMax=Math.max(sqMax,squad);if(n<0&&boss&&!boss.dead)boss.lost=(boss.lost||0)-n;if(n>0&&squad>=500)achMen();sync();if(squad<=0)over(false)}
 /* bodies: fall, lie on the road, then sink away */
 let dead=[];const fall=(m,o,T,dir)=>{if(sim)return;if(dead.length>64)dead.shift();dead.push({m,x:o.x,z:o.z,s:o.s,c:o.c,ph:o.ph+T,dir,t:0,ry:rnd(-.9,.9),vz:dir>0?rnd(-4.4,-1.8):1.5,vx:rnd(-.9,.9),hop:dir>0?rnd(.1,.55):.1})};
-function loseUnit(u){if(shT>0){if(domeHit<.3)snd('block');domeHit=1;return}burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1);units.splice(units.indexOf(u),1);squad-=Math.max(1,Math.round(squad/T.MAXDRAW));shake=Math.max(shake,.35);snd('bad');if(squad<=0){squad=0;units=[];over(false)}else sync()}
+function loseUnit(u){if(shT>0){if(domeHit<.3)snd('block');domeHit=1;return}burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1);units.splice(units.indexOf(u),1);squad-=Math.max(1,Math.round(squad/T.MAXDRAW));if(boss&&!boss.dead)boss.lost=(boss.lost||0)+1;shake=Math.max(shake,.35);snd('bad');if(squad<=0){squad=0;units=[];over(false)}else sync()}
 /* an enemy got past alive: costs one squad member. A brute costs one per T.BRUTE health he has left */
 function leak(b){if(shT>0)return blocked(b.x,2);const n=b.elite?Math.max(1,Math.ceil(b.hp/T.BRUTE/T.ELITE)):1;for(const u of units.slice(-Math.min(n,14))){burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1)}pop('−'+n,b.x,1.8,3,'#ff8b98',b.elite?2:1.3);snd(b.elite?'boom':'bad');if(b.elite)shake=Math.max(shake,.8);addSquad(-n)}
 const _c=new THREE.Color();function burst(x,y,z,col,n){if(sim)return;_c.set(col);const q=Math.min(3,1+n/12|0);for(let i=0;i<q;i++)puff(x+rnd(-.2,.2),y+rnd(-.1,.4),z+rnd(-.2,.2),.45+n*.018,[_c.r*.35+.09,_c.g*.35+.075,_c.b*.35+.075],{a:.55,T:rnd(.5,.95)});if(n>=16)puff(x,y+.3,z,1.6,[5,2.2,.7],{g:1,a:1,T:.18,gr:.6});for(let i=0;i<n;i++){if(bits.length>=500)bits.shift();bits.push({x,y,z,vx:rnd(-3.4,3.4),vy:rnd(1.5,6),vz:rnd(-5,1.5),t:rnd(.4,.9),c:col,s:rnd(.4,1.2)})}}
@@ -1142,7 +1142,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-01T19:40:34Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-01T19:52:48Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
