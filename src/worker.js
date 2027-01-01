@@ -32,15 +32,16 @@ const cleanPerm = (p) => {
   let spent = 0;
   for (const k in TREE) { const n = p.t[k] || 0; if (!Number.isInteger(n) || n < 0 || n > TREE[k][0]) return null; if (n) t[k] = n; spent += n * TREE[k][1]; }
   const g = Number.isInteger(p.g) && p.g >= 0 && p.g <= 1e8 ? p.g : null; // gold bank. Pages from before it was there don't send one: theirs stays as it is
-  return spent <= p.w ? { w: p.w, v: p.v, t, g } : null;
+  const r = Number.isInteger(p.r) && p.r >= 0 && p.r <= 1e6 ? p.r : null; // boss relic pieces, 4 to a relic. Same rule as gold for older pages
+  return spent <= p.w ? { w: p.w, v: p.v, t, g, r } : null;
 };
-// Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. The badge is the one shown next to the name.
+// Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. x and y = the same for relic fights. The badge is the one shown next to the name.
 const ACH = new Set("slick all l26 l50 n10 h10 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad".split(" "));
 const cleanAch = (h) => {
-  const o = { a: {}, k: {}, d: {} };
+  const o = { a: {}, k: {}, d: {}, x: {}, y: {} };
   if (!h || typeof h !== "object") return o;
   for (const id of ACH) if (h.a?.[id]) o.a[id] = 1;
-  for (const c of ["k", "d"]) for (let i = 1; i <= 30; i++) { const n = h[c]?.[i]; if (Number.isInteger(n) && n > 0) o[c][i] = Math.min(n, 99999); }
+  for (const c of ["k", "d", "x", "y"]) for (let i = 1; i <= 30; i++) { const n = h[c]?.[i]; if (Number.isInteger(n) && n > 0) o[c][i] = Math.min(n, 99999); }
   return o;
 };
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
@@ -126,7 +127,7 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 1, made INTEGER NOT NULL, seen INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS keys (token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
-    for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"], ["ach", "TEXT NOT NULL DEFAULT '{}'"], ["badge", "TEXT NOT NULL DEFAULT ''"], ["gold", "INTEGER NOT NULL DEFAULT 0"]])
+    for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"], ["ach", "TEXT NOT NULL DEFAULT '{}'"], ["badge", "TEXT NOT NULL DEFAULT ''"], ["gold", "INTEGER NOT NULL DEFAULT 0"], ["relic", "INTEGER NOT NULL DEFAULT 0"]])
       if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
     // whose run it is: set only when the run was sent by someone signed in, never from the name. Empty = a guest's, or from before accounts.
     // Once: runs under a claimed name sent after it was claimed needed that sign-in, so they can be linked. Older ones stay unlinked.
@@ -232,7 +233,7 @@ export class Scores extends DurableObject {
     if (!this.allow("new:" + from, 20, 86400000)) return { error: "slow down" };
     const now = Date.now();
     this.sql.exec("INSERT INTO players (id, name, code, best, made, seen) VALUES (?, ?, ?, ?, ?, ?)", id, name, code, best, now, now);
-    if (perm && perm.w <= 60) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ? WHERE id = ?", perm.w, perm.v, JSON.stringify(perm.t), perm.g ?? 0, id);
+    if (perm && perm.w <= 60) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ?, relic = ? WHERE id = ?", perm.w, perm.v, JSON.stringify(perm.t), perm.g ?? 0, perm.r ?? 0, id);
     this.rare = null;
     if (ach) this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(ach), id);
     this.keep(token, id);
@@ -252,8 +253,8 @@ export class Scores extends DurableObject {
   }
 
   perm(id) {
-    const p = this.sql.exec("SELECT won, rev, tree, ach, badge, gold FROM players WHERE id = ?", id).one();
-    return { w: p.won, v: p.rev, t: JSON.parse(p.tree), g: p.gold, h: { ...cleanAch(JSON.parse(p.ach)), b: p.badge } };
+    const p = this.sql.exec("SELECT won, rev, tree, ach, badge, gold, relic FROM players WHERE id = ?", id).one();
+    return { w: p.won, v: p.rev, t: JSON.parse(p.tree), g: p.gold, r: p.relic, h: { ...cleanAch(JSON.parse(p.ach)), b: p.badge } };
   }
 
   who(token) {
@@ -269,10 +270,10 @@ export class Scores extends DurableObject {
     if (!this.allow("save:" + id, 200)) return { error: "slow down" };
     const o = this.perm(id);
     if (o.t.ad) n.t.ad = 1;
-    if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), n.g ?? o.g, id);
-    const h = { a: { ...o.h.a, ...ach.a }, k: { ...o.h.k }, d: { ...o.h.d } };
-    for (const c of ["k", "d"]) for (const i in ach[c]) h[c][i] = Math.max(h[c][i] || 0, ach[c][i]);
-    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
+    if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ?, relic = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), n.g ?? o.g, n.r ?? o.r, id);
+    const h = { a: { ...o.h.a, ...ach.a }, k: { ...o.h.k }, d: { ...o.h.d }, x: { ...o.h.x }, y: { ...o.h.y } };
+    for (const c of ["k", "d", "x", "y"]) for (const i in ach[c]) h[c][i] = Math.max(h[c][i] || 0, ach[c][i]);
+    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d, x: o.h.x, y: o.h.y })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
     if (badge !== null && (badge === "" || h.a[badge])) this.sql.exec("UPDATE players SET badge = ? WHERE id = ?", badge, id);
     return { perm: this.perm(id) };
   }
