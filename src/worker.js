@@ -24,7 +24,7 @@ const newCode = () => {
   return String(n % 1000000).padStart(6, "0");
 };
 // What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, ad = the one free heart is gone.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], used: [5000, 1], ad: [1, 0] };
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], used: [5000, 1], ad: [1, 0] };
 const RENAME = 2; // Boss Tokens a new name costs, same as T.RENAME in the game
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
@@ -32,6 +32,15 @@ const cleanPerm = (p) => {
   let spent = 0;
   for (const k in TREE) { const n = p.t[k] || 0; if (!Number.isInteger(n) || n < 0 || n > TREE[k][0]) return null; if (n) t[k] = n; spent += n * TREE[k][1]; }
   return spent <= p.w ? { w: p.w, v: p.v, t } : null;
+};
+// Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. The badge is the one shown next to the name.
+const ACH = new Set("slick all l26 l50 n10 h10 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad".split(" "));
+const cleanAch = (h) => {
+  const o = { a: {}, k: {}, d: {} };
+  if (!h || typeof h !== "object") return o;
+  for (const id of ACH) if (h.a?.[id]) o.a[id] = 1;
+  for (const c of ["k", "d"]) for (let i = 1; i <= 30; i++) { const n = h[c]?.[i]; if (Number.isInteger(n) && n > 0) o[c][i] = Math.min(n, 99999); }
+  return o;
 };
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
@@ -49,7 +58,7 @@ export default {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
     const text = await request.text();
-    if (text.length > 700) return json({ error: "too big" }, 413);
+    if (text.length > 3000) return json({ error: "too big" }, 413);
     let b;
     try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
     if (!b || typeof b !== "object") return json({ error: "bad json" }, 400);
@@ -65,14 +74,14 @@ export default {
 
     const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
-    if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
+    if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm, cleanAch(b.perm.h), typeof b.badge === "string" ? b.badge : null); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
     if (b.do === "del") return (await board.remove(key)) ? json({ ok: true }) : json({ error: "signed out" }, 401);
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
       if (name.length < 2 || name !== typed.replace(/\s+/g, " ") || !id) return json({ error: "name" }, 400);
       const code = newCode(), token = newToken();
-      const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best, cleanPerm(b.perm));
+      const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best, cleanPerm(b.perm), cleanAch(b.perm?.h));
       return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
     }
     if (b.do === "ren") {
@@ -116,7 +125,7 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 1, made INTEGER NOT NULL, seen INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS keys (token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
-    for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"]])
+    for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"], ["ach", "TEXT NOT NULL DEFAULT '{}'"], ["badge", "TEXT NOT NULL DEFAULT ''"]])
       if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
     // whose run it is: set only when the run was sent by someone signed in, never from the name. Empty = a guest's, or from before accounts.
     // Once: runs under a claimed name sent after it was claimed needed that sign-in, so they can be linked. Older ones stay unlinked.
@@ -148,12 +157,41 @@ export class Scores extends DurableObject {
 
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE player <> '' AND diff = ? AND perk = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff, perk).toArray();
-      return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
+      const rows = this.sql.exec("SELECT r.run, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
+      return { top: rows.map(({ run: _, ...q }) => q), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
     const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
-    return { ...boards[1], boards, perks, og }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
+    return { ...boards[1], boards, perks, og, ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
+  }
+
+  // Achievements the player's own scores prove but that were never handed out, such as from runs before there were any.
+  // Level ones need a run from level 1: clean runs and Hardcore always are, other perk runs may have skipped ahead.
+  due(id) {
+    const got = new Set(), have = this.perm(id).h.a;
+    for (const { level, squad, diff, perk } of this.sql.exec("SELECT level, squad, diff, perk FROM runs WHERE player = ?", id)) {
+      for (const n of [500, 1000, 2500]) if (squad >= n) got.add("m" + n);
+      if (perk && diff !== 3) continue;
+      if (level >= 2) got.add("slick");
+      if (level >= 10 && diff) got.add(["", "n10", "h10", "c10"][diff]);
+      if (level >= 14) got.add("all");
+      if (level >= 20 && diff === 3) got.add("c20");
+      if (level >= 20 && !perk) got.add("cl20");
+      if (level >= 26) got.add("l26");
+      if (level >= 50) got.add("l50");
+    }
+    return [...ACH].filter((k) => got.has(k) && !have[k]);
+  }
+
+  // How many players there are and how many have each achievement. Counted at most every 30 seconds.
+  // Every account counts. OG runs have no account, so they don't.
+  rarity() {
+    const now = Date.now();
+    if (this.rare && now - this.rare.at < 30000) return this.rare.is;
+    const c = {}, all = this.sql.exec("SELECT ach FROM players").toArray();
+    for (const q of all) for (const id in cleanAch(JSON.parse(q.ach)).a) c[id] = (c[id] || 0) + 1;
+    this.rare = { at: now, is: { n: all.length, c } };
+    return this.rare.is;
   }
 
   // Counts one try and says whether it is still within the limit for this hour (or other span).
@@ -171,12 +209,14 @@ export class Scores extends DurableObject {
     this.sql.exec("UPDATE players SET seen = ? WHERE id = ?", now, id);
   }
 
-  signUp(id, name, code, token, from, best, perm) {
+  signUp(id, name, code, token, from, best, perm, ach) {
     if (this.sql.exec("SELECT 1 FROM players WHERE id = ?", id).toArray().length) return this.allow("look:" + from, 60) ? { error: "taken" } : { error: "slow down" };
     if (!this.allow("new:" + from, 20, 86400000)) return { error: "slow down" };
     const now = Date.now();
     this.sql.exec("INSERT INTO players (id, name, code, best, made, seen) VALUES (?, ?, ?, ?, ?, ?)", id, name, code, best, now, now);
     if (perm && perm.w <= 60) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", perm.w, perm.v, JSON.stringify(perm.t), id);
+    this.rare = null;
+    if (ach) this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(ach), id);
     this.keep(token, id);
     return {};
   }
@@ -190,27 +230,32 @@ export class Scores extends DurableObject {
     this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", byName, byIp);
     this.keep(token, id);
     if (best > p.best) this.sql.exec("UPDATE players SET best = ? WHERE id = ?", best, id);
-    return { name: p.name, best: Math.max(best, p.best), perm: this.perm(id) };
+    return { name: p.name, best: Math.max(best, p.best), perm: this.perm(id), due: this.due(id) };
   }
 
   perm(id) {
-    const p = this.sql.exec("SELECT won, rev, tree FROM players WHERE id = ?", id).one();
-    return { w: p.won, v: p.rev, t: JSON.parse(p.tree) };
+    const p = this.sql.exec("SELECT won, rev, tree, ach, badge FROM players WHERE id = ?", id).one();
+    return { w: p.won, v: p.rev, t: JSON.parse(p.tree), h: { ...cleanAch(JSON.parse(p.ach)), b: p.badge } };
   }
 
   who(token) {
     const p = token && this.sql.exec("SELECT p.id AS id, p.name AS name, p.best AS best FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0];
-    return p ? { name: p.name, best: p.best, perm: this.perm(p.id) } : null;
+    return p ? { name: p.name, best: p.best, perm: this.perm(p.id), due: this.due(p.id) } : null;
   }
 
   // The copy with more tokens found wins, then the one changed last, so an old browser can't undo newer progress.
-  saveFor(token, n) {
+  // Achievements are different: anything earned on either side stays earned, and the higher count wins.
+  saveFor(token, n, ach, badge) {
     const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
     if (!id) return null;
     if (!this.allow("save:" + id, 200)) return { error: "slow down" };
     const o = this.perm(id);
     if (o.t.ad) n.t.ad = 1;
     if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), id);
+    const h = { a: { ...o.h.a, ...ach.a }, k: { ...o.h.k }, d: { ...o.h.d } };
+    for (const c of ["k", "d"]) for (const i in ach[c]) h[c][i] = Math.max(h[c][i] || 0, ach[c][i]);
+    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
+    if (badge !== null && (badge === "" || h.a[badge])) this.sql.exec("UPDATE players SET badge = ? WHERE id = ?", badge, id);
     return { perm: this.perm(id) };
   }
 
@@ -223,6 +268,7 @@ export class Scores extends DurableObject {
       this.sql.exec("DELETE FROM keys WHERE player = ?", id);
       this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", "name:" + id, "save:" + id);
       this.sql.exec("DELETE FROM players WHERE id = ?", id);
+      this.rare = null;
     });
     return true;
   }
@@ -279,7 +325,7 @@ export class Scores extends DurableObject {
     );
     if (secs) this.sql.exec("UPDATE runs SET secs = max(coalesce(secs, 0), ?) WHERE run = ?", secs, run);
     // pages from before the two lists don't say: go by what the player owns
-    const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad");
+    const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad" && k !== "easy");
     if (perks === true || (perks === undefined && owns())) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
     this.sql.exec("UPDATE runs SET name = ?, player = ? WHERE run = ?", who.name, who.id, run);
     this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, who.id);
