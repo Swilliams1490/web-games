@@ -57,7 +57,7 @@ export default {
 
     if (scores) {
       if (typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
-      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key, whole(b.secs, 360000) ? b.secs : null);
+      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2, 3].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key, whole(b.secs, 360000) ? b.secs : null);
       return result ? json(result) : json({ error: "slow down" }, 429);
     }
 
@@ -90,7 +90,7 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS runs (run TEXT PRIMARY KEY, level INTEGER NOT NULL, squad INTEGER NOT NULL, at INTEGER NOT NULL)");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "name")) this.sql.exec("ALTER TABLE runs ADD COLUMN name TEXT NOT NULL DEFAULT ''");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "done")) this.sql.exec("ALTER TABLE runs ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
-    // 0 easy, 1 normal, 2 hard.
+    // 0 easy, 1 normal, 2 hard, 3 hardcore.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "diff")) this.sql.exec("ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1");
     // seconds played; empty for runs from before it was kept
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "secs")) this.sql.exec("ALTER TABLE runs ADD COLUMN secs INTEGER");
@@ -108,7 +108,7 @@ export class Scores extends DurableObject {
   }
 
   top(run) {
-    const boards = [0, 1, 2].map((diff) => {
+    const boards = [0, 1, 2, 3].map((diff) => {
       const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE diff = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff).toArray();
       return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
     });
