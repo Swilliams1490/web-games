@@ -23,8 +23,8 @@ const newCode = () => {
   do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294000000); // no bias
   return String(n % 1000000).padStart(6, "0");
 };
-// What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, ad = the one free heart is gone.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], used: [5000, 1], ad: [1, 0] };
+// What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, on relic rerolls and on perks traded in for prestige, star = prestige stars, ad = the one free heart is gone.
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], pup: [1, 5], strike: [1, 6], wind: [1, 7], used: [5000, 1], ad: [1, 0], star: [99, 0] };
 const RENAME = 2; // Boss Tokens a new name costs, same as T.RENAME in the game
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
@@ -176,7 +176,7 @@ export class Scores extends DurableObject {
 
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT r.run, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
+      const rows = this.sql.exec("SELECT r.run, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
       return { top: rows.map(({ run: _, ...q }) => q), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
@@ -344,7 +344,7 @@ export class Scores extends DurableObject {
     );
     if (secs) this.sql.exec("UPDATE runs SET secs = max(coalesce(secs, 0), ?) WHERE run = ?", secs, run);
     // pages from before the two lists don't say: go by what the player owns
-    const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad" && k !== "easy");
+    const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad" && k !== "easy" && k !== "star");
     const heart = level < 54 && this.sql.exec("SELECT 1 FROM once WHERE k = ?", "heart:" + run).toArray().length;
     if (!heart && (perks === true || (perks === undefined && owns()))) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
     this.sql.exec("UPDATE runs SET name = ?, player = ? WHERE run = ?", who.name, who.id, run);
