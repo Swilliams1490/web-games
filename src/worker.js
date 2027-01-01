@@ -65,7 +65,7 @@ export default {
     const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
     if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
-    if (b.do === "del") return (await board.remove(key, typeof b.run === "string" && RUN.test(b.run) ? b.run : "")) ? json({ ok: true }) : json({ error: "signed out" }, 401);
+    if (b.do === "del") return (await board.remove(key)) ? json({ ok: true }) : json({ error: "signed out" }, 401);
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
@@ -114,6 +114,15 @@ export class Scores extends DurableObject {
       this.sql.exec("ALTER TABLE runs ADD COLUMN player TEXT NOT NULL DEFAULT ''");
       this.sql.exec("UPDATE runs SET player = lower(name) WHERE EXISTS (SELECT 1 FROM players p WHERE p.id = lower(runs.name) AND runs.at >= p.made)");
     }
+    // Jan 1 2027: the owner's playtest scores, lost when he tried out Delete account, go back in as OG runs. Runs once.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS once (k TEXT PRIMARY KEY)");
+    if (!this.sql.exec("SELECT 1 FROM once WHERE k = 'og-swilliams'").toArray().length) {
+      ctx.storage.transactionSync(() => {
+        for (const [diff, level, squad, secs] of [[0, 34, 2720, null], [0, 14, 518, null], [1, 2, 43, 108], [1, 1, 1, null], [3, 23, 1480, 1524], [3, 1, 98, 43]])
+          this.sql.exec("INSERT INTO runs (run, level, squad, at, name, done, diff, secs) VALUES (?, ?, ?, ?, 'Swilliams', 1, ?, ?)", newToken().slice(0, 24), level, squad, Date.now(), diff, secs);
+        this.sql.exec("INSERT INTO once (k) VALUES ('og-swilliams')");
+      });
+    }
     this.on = new Map(); // in memory only: games open right now, by a random id, and when each last checked in
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
@@ -130,7 +139,7 @@ export class Scores extends DurableObject {
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
       const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE player <> '' AND diff = ? AND perk = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff, perk).toArray();
-      return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
+      return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
     const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
@@ -196,11 +205,11 @@ export class Scores extends DurableObject {
   }
 
   // The player asked to be deleted: the account, its keys on every device, and every run made while signed in to it. Never by name: a name can have been on someone else's runs first.
-  remove(token, run) {
+  remove(token) {
     const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
-    if (!id) return false;
+    if (!id) return false; // id is never empty here, so OG runs (player = '') are out of reach
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec("DELETE FROM runs WHERE player = ?1 OR (run = ?2 AND player = '')", id, run);
+      this.sql.exec("DELETE FROM runs WHERE player = ?", id);
       this.sql.exec("DELETE FROM keys WHERE player = ?", id);
       this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", "name:" + id, "save:" + id);
       this.sql.exec("DELETE FROM players WHERE id = ?", id);
@@ -224,7 +233,10 @@ export class Scores extends DurableObject {
     if (!who) return { error: "signed out" };
 
     // A run climbs a level at a time, so a big jump is not real play. The first report can be higher: older saves join mid-run.
-    const old = this.sql.exec("SELECT level, squad, done, player FROM runs WHERE run = ?", run).toArray()[0];
+    const find = () => this.sql.exec("SELECT level, squad, done, player FROM runs WHERE run = ?", run).toArray()[0];
+    let old = find();
+    // OG runs never change, move or get an owner. Someone who goes on with one after signing in gets a line of their own beside it.
+    if (old && !old.player) { run += "-" + who.id; old = find(); }
     if (old?.player && old.player !== who.id) return this.top(run);
     if (old?.done) return this.top(run); // the run is over: its score and name are locked
     if (level > (old ? old.level + 3 : 60)) return this.top(run);
@@ -240,7 +252,7 @@ export class Scores extends DurableObject {
     this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, who.id);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
     // finished test runs go now, ones left open go after a day
-    this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
+    this.sql.exec("DELETE FROM runs WHERE player <> '' AND lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
     this.sql.exec("DELETE FROM runs WHERE player <> '' AND at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff, perk ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs WHERE player <> '') WHERE n <= 100)", now - 3 * 86400000);
     return this.top(run);
