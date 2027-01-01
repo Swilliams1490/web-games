@@ -24,7 +24,7 @@ const newCode = () => {
   return String(n % 1000000).padStart(6, "0");
 };
 // What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3] };
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1] };
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
   const t = {};

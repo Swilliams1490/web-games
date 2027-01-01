@@ -15,7 +15,7 @@ r('<button id="go">Play</button>','<button id="go">Play</button>\n<a id="home" h
 r('#go{width:100%;','#home{display:block;text-align:center;margin-top:10px;padding:9px;color:var(--dim)}#home:hover{color:var(--ink)}\n#go{width:100%;')
 import re # testing tools stay in the artifact
 s=re.sub(r"<!--test-->.*?<!--/test-->\n?","",s,flags=re.S);s=re.sub(r"/\*test\*/.*?/\*/test\*/\n?","",s,flags=re.S)
-assert not re.search(r"\btst\b|Boss only|\$\('t[lmpgbtzuknqx]'\)|/?test\*/",s),"test tools left in"
+assert not re.search(r"\btst\b|Boss only|\$\('t[lmpgbtzuknqxhf]'\)|/?test\*/",s),"test tools left in"
 open(p,'w').write(s)
 P
 # the game carries its own stamp, so it can tell when the site has a newer one
