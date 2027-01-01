@@ -13,6 +13,9 @@ r('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js','../../lib/thr
 r('<title>LaneShooter</title>','<title>LaneShooter</title>\n<link rel="icon" href="../../icon.svg">\n<meta property="og:title" content="LaneShooter"><meta property="og:description" content="Run the bridge, grow your squad, beat the boss."><meta property="og:image" content="https://play.swilliams.xyz/games/laneshooter/cover.jpg">')
 r('<button id="go">Play</button>','<button id="go">Play</button>\n<a id="home" href="../../">All games</a>')
 r('#go{width:100%;','#home{display:block;text-align:center;margin-top:10px;padding:9px;color:var(--dim)}#home:hover{color:var(--ink)}\n#go{width:100%;')
+import re # testing tools stay in the artifact
+s=re.sub(r"<!--test-->.*?<!--/test-->\n?","",s,flags=re.S);s=re.sub(r"/\*test\*/.*?/\*/test\*/\n?","",s,flags=re.S)
+assert not re.search(r"\btst\b|Boss only|\$\('t[lmpgb]'\)|/?test\*/",s),"test tools left in"
 open(p,'w').write(s)
 P
 # stamp the launcher with the time, only when the game really changed
