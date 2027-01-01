@@ -32,8 +32,12 @@ button:disabled{opacity:.45;cursor:default}
 #bossbar{position:relative;height:14px;border:2px solid #000}#bossbar i{position:absolute;inset:0 auto 0 0;background:#ffe9b8;transition:width .45s ease-out .12s}#bossbar i+i{background:#ff4058;transition:none}
 #keys{position:fixed;top:68px;right:10px;margin:0;padding:9px 13px;display:grid;grid-template-columns:auto auto;gap:2px 11px;font-size:16px;line-height:1.35;background:#1d1436b0;border-radius:8px;color:var(--dim);pointer-events:none}#keys dt{color:var(--ink);font-weight:500;text-align:right}#keys dd{margin:0}
 @media(min-width:1290px){#keys{top:10px}}@media(max-width:560px),(hover:none){#keys{display:none}}
+#tops{position:fixed;left:10px;top:68px;padding:9px 14px 10px;background:#1d1436b0;border-radius:8px;color:var(--dim);font-size:15px;line-height:1.35;pointer-events:none}@media(min-width:1290px){#tops{top:10px}}@media(max-width:760px){#tops{display:none}}
+#tops h2,#topm h2{margin:0 0 3px;font-size:15px;font-weight:500;color:var(--ink)}#tops ol,#topm ol{margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}#tops li{display:grid;grid-template-columns:1.1em 4.4em auto;gap:6px}.tl b{color:var(--ink);font-weight:500}.tl .me,.tl .me b{color:var(--hot)}
+#topm{display:none;margin:0 0 12px;font-size:14px;color:var(--dim)}#topm li{display:grid;grid-template-columns:1.1em 4.4em auto;gap:6px}@media(max-width:760px){#topm:not([hidden]){display:block}}
 #shb{position:fixed;right:max(14px,calc(50vw - 370px));bottom:18px;width:92px;height:64px;display:flex;align-items:center;justify-content:center;gap:4px;background:#0f2a44e6;border:2px solid #3aa8ff;color:#6fd0ff;overflow:hidden;font:400 24px "Lilita One",Rubik,sans-serif;touch-action:manipulation}#pcb{position:fixed;left:max(14px,calc(50vw - 370px));bottom:18px;width:76px;height:64px;display:grid;place-items:center;background:#2b1a44e6;border:2px solid var(--vio);color:#cbb8ff;overflow:hidden;touch-action:manipulation}#pcb i{position:absolute;left:0;bottom:0;height:6px;width:0;background:#cbb8ff}#pcb.slow{border-color:#7fd3ff;color:#7fd3ff}#pcb.slow i{background:#7fd3ff}#pcb.slow svg{transform:scaleX(-1)}#pcb.fast{border-color:var(--hot);color:var(--hot)}#pcb.fast i{background:var(--hot)}
-#shb.off{opacity:.4;border-color:#4a5a70;color:#8ea2b8}#shb i{position:absolute;left:0;bottom:0;height:6px;width:0;background:#aef0ff}
+#shn{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:3px 4px;width:80px;flex:none}#shn svg{display:block;flex:none}#shn .e{fill:#3aa8ff1f;stroke:#4d86b8;stroke-width:1.6}#shn .f{fill:#57c4ff;stroke:#c9efff;stroke-width:1.6}#shn[data-n='1'] svg{width:40px;height:44px}#shn[data-n='2'] svg{width:32px;height:36px}#shn[data-n='3'] svg{width:22px;height:26px}#shn[data-n='4'] svg,#shn[data-n='5'] svg{width:21px;height:24px}#shn[data-n='4']{width:56px}
+#shb.hf{border-color:#4d86b8}#shb.off{opacity:.4;border-color:#4a5a70;color:#8ea2b8}#shb i{position:absolute;left:0;bottom:0;height:6px;width:0;background:#aef0ff}
 #toast{position:fixed;top:27%;left:0;right:0;text-align:center;font:400 clamp(26px,6vw,44px)/1.1 "Lilita One",Rubik,sans-serif;text-shadow:0 3px 0 #000,0 0 18px #000;pointer-events:none;opacity:0;transition:opacity .25s}
 </style>
 <div id="hud"><div id="mid"><div id="row"><span><i class="w">Level </i><i class="n">Lv </i><b id="lv">1</b></span><span id="wp">Pistol</span><span>Squad <b id="sq">1</b></span><span class="cn"><i>Coins </i><b id="co">0</b></span><span id="lf" role="img"></span></div><div id="bar"><i></i></div></div>
@@ -42,7 +46,7 @@ button:disabled{opacity:.45;cursor:default}
 <dl id="keys"><dt>Mouse</dt><dd>Steer</dd><dt>Left click</dt><dd>Slow, then sprint</dd><dt>Right click</dt><dd>Shield</dd><dt>P or Esc</dt><dd>Pause, free the mouse</dd><dt>M</dt><dd>Mute</dd></dl>
 <div id="toast" role="status"></div>
 <button id="pcb" aria-label="Slow down, then sprint" hidden><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg><i></i></button>
-<button id="shb" aria-label="Use shield" hidden><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5.2-3.4 9-8 11-4.6-2-8-5.8-8-11V5z" fill="currentColor"/></svg><span id="shn"></span><i></i></button>
+<button id="shb" aria-label="Use shield" hidden><span id="shn" aria-hidden="true"></span><i></i></button>
 <style>
 #menu{position:fixed;left:50%;bottom:max(16px,3vh);transform:translateX(-50%);width:min(520px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;max-height:calc(100vh - 90px);overflow:auto}
 #menu h1{margin:0;font:400 32px/1.05 "Lilita One",Rubik,sans-serif}
@@ -64,7 +68,8 @@ button:disabled{opacity:.45;cursor:default}
 #sure div{display:grid;grid-template-columns:1fr 1fr;gap:10px}#sure button{min-height:50px;font-weight:700}#yes{background:#d8344c;border-color:#d8344c;color:#fff}#yes:hover{background:#ea4a61}
 </style>
 <div id="sure" role="alertdialog" aria-labelledby="sh2" aria-describedby="sp" hidden><h2 id="sh2">Go back to level 1?</h2><p id="sp"></p><div><button id="no">Keep playing</button><button id="yes">Yes, restart</button></div></div>
-<div id="menu"><h1 id="mt">LaneShooter</h1><p id="mp">Loading the bridge…</p><div id="ups"></div>
+<section id="tops" class="tl" aria-label="Top runs" hidden></section>
+<div id="menu"><h1 id="mt">LaneShooter</h1><p id="mp">Loading the bridge…</p><section id="topm" class="tl" aria-label="Top runs" hidden></section><div id="ups"></div>
 <button id="go">Play</button>
 <a id="home" href="../../">All games</a>
 <div id="vol"><label for="va">Overall<input id="va" type="range" min="0" max="100"></label><label for="vm">Music<input id="vm" type="range" min="0" max="100"></label><label for="vg">Guns<input id="vg" type="range" min="0" max="100"></label><label for="ve">Effects<input id="ve" type="range" min="0" max="100"></label></div></div>
@@ -135,7 +140,7 @@ const pct=q=>n=>'+'+Math.round((q**n-1)*100)+'%',UPS=[['dmg','Damage',pct(1.12)]
 const BOSSES=[['Old Bones',1],['Big Tony',0],['The Collector',1],['Tank',0],['Last Rites',1],['Knuckles',0]];let lastB=-1; // 1 = reaper, 0 = big guy
 
 /* save */
-let S={level:1,lives:T.MAXLIFE,lx:0,sh:0,hf:0,best:1,coins:0,dmg:0,rate:0,squad:0,coin:0,mute:false,va:80,vm:62,vg:70,ve:72,vv:0};
+let S={level:1,lives:T.MAXLIFE,lx:0,rid:'',rsq:0,sh:0,hf:0,best:1,coins:0,dmg:0,rate:0,squad:0,coin:0,mute:false,va:80,vm:62,vg:70,ve:72,vv:0};
 try{const o=JSON.parse(localStorage.getItem('laneshooter.v1')||'{}');Object.assign(S,o);
   if('lives' in o)S.fresh=0;if(!S.vv)for(const k of['vm','vg','ve'])if(k in o)S[k]=Math.min(100,o[k]*2)}catch{}
 if(!S.lx)S.lives=Math.min(T.MAXLIFE,S.fresh===0?S.lives+2:S.lives); // saves from when a run had 3 lives get the 2 extra once
@@ -614,9 +619,11 @@ function makePlan(L){const n=Math.min(14+L,30),a=['barrel','swarm'];const pool=[
 
 function clear(){dead=[];shT=0;pcT=99;pcV=1;ents.forEach(killMesh);ents=[];bots.forEach(b=>b.lab?.kill());bots=[];shots=[];zaps=[];waves=[];chunks=[];marks=[];if(boss){boss.m.removeFromParent();boss.m.material.dispose()}boss=null;$('boss').hidden=true}
 const killMesh=e=>{e.lab?.kill();if(e.m){e.m.removeFromParent();e.m.traverse(o=>{if(o.userData.own){o.geometry.dispose();o.material.dispose()}})}};
-function start(){clear();const had=S.sh;S.sh=Math.min(Math.max(0,had-(halves()?0:T.SHIELDTOLL)),shCap());const toll=had-S.sh;if(toll)save();plan=makePlan(S.level);lifeRow=R()<T.LIFEDROP?2+Math.floor(R()*(plan.length-3)):-1;halfRows=halves()?[2+Math.floor(R()*(plan.length*.5-2)),plan.length-1-Math.floor(R()*3)]:[];row=0;dist=0;nextRow=0;squad=1+S.squad;units=[];gun=0;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';if(!sim)lock();sync();$('menu').hidden=true;hud();toast(tier()&&(S.level-1)%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(toll?' · −'+toll+' shield'+(toll>1?'s':''):''));lastL=S.lives}
-let lastL=S.lives,shT=0,lifeRow=-1,halfRows=[]; // the two rows that always bring a half
+function start(){clear();sqMax=1+S.squad;const had=S.sh;S.sh=Math.min(Math.max(0,had-(halves()?0:T.SHIELDTOLL)),shCap());const toll=had-S.sh;if(toll)save();plan=makePlan(S.level);lifeRow=R()<T.LIFEDROP?2+Math.floor(R()*(plan.length-3)):-1;halfRows=halves()?[2+Math.floor(R()*(plan.length*.5-2)),plan.length-1-Math.floor(R()*3)]:[];row=0;dist=0;nextRow=0;squad=1+S.squad;units=[];gun=0;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';if(!sim)lock();sync();$('menu').hidden=true;hud();toast(tier()&&(S.level-1)%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(toll?' · −'+toll+' shield'+(toll>1?'s':''):''));lastL=S.lives}
+let lastL=S.lives,shT=0,lifeRow=-1,halfRows=[],sqMax=0; // the two rows that always bring a half
 /* full protection for a moment: nothing at all can cost you men while it is up */
+/* one shield shape per slot: full, half or empty */
+const shIcons=()=>{const n=shCap(),e=$('shn'),P='M12 2l8 3v6c0 5.2-3.4 9-8 11-4.6-2-8-5.8-8-11V5z';e.dataset.n=n;e.innerHTML=[...Array(n)].map((_,i)=>`<svg viewBox="2.5 0.5 19 23"><path class="${i<S.sh?'f':'e'}" d="${P}"/>${i===S.sh&&S.hf?'<path class="f" d="M12 2v20c-4.6-2-8-5.8-8-11V5z"/>':''}</svg>`).join('');$('shb').setAttribute('aria-label',`Use shield. You have ${S.sh}${S.hf?' and a half':''} of ${n}`)};
 const halves=()=>S.level>T.HALFAFTER;
 const shCap=()=>Math.max(1,T.SHIELDMAX-Math.floor((S.level-1)/T.SHIELDCUT));
 function shield(){if(mode!=='play'||shT>0||S.sh<1)return;S.sh--;shT=T.SHIELD;save();snd('shup')}
@@ -626,7 +633,7 @@ function pace(){if(mode!=='play'||pcT<T.SLOWT+T.FASTT)return;pcT=0;snd('slow')}
 
 function sync(){const n=Math.min(squad,T.MAXDRAW);while(units.length<n){const q=R();units.push({x:px+rnd(-.5,.5),z:rnd(.5,2),ph:R(),s:.2,v:q<.27?0:q<.42?1:q<.6?2:q<.74?3:q<.88?4:5,c:rnd(.84,1.12)})};
   units.length=n;units.forEach((u,i)=>{const r=.43*Math.sqrt(i),a=i*2.39996;u.ox=Math.cos(a)*r;u.oz=Math.sin(a)*r*.9})}
-function addSquad(n){if(mode!=='play')return;squad=Math.max(0,Math.round(squad+n));sync();if(squad<=0)over(false)}
+function addSquad(n){if(mode!=='play')return;squad=Math.max(0,Math.round(squad+n));sqMax=Math.max(sqMax,squad);sync();if(squad<=0)over(false)}
 /* bodies: fall, lie on the road, then sink away */
 let dead=[];const fall=(m,o,T,dir)=>{if(sim)return;if(dead.length>64)dead.shift();dead.push({m,x:o.x,z:o.z,s:o.s,c:o.c,ph:o.ph+T,dir,t:0,ry:rnd(-.9,.9),vz:dir>0?rnd(-4.4,-1.8):1.5,vx:rnd(-.9,.9),hop:dir>0?rnd(.1,.55):.1})};
 function loseUnit(u){if(shT>0){if(domeHit<.3)snd('block');domeHit=1;return}burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1);units.splice(units.indexOf(u),1);squad-=Math.max(1,Math.round(squad/T.MAXDRAW));shake=Math.max(shake,.35);snd('bad');if(squad<=0){squad=0;units=[];over(false)}else sync()}
@@ -707,9 +714,15 @@ function hitEnt(e,d){if(e.k==='gate'){if(e.val<e.cap){const o=Math.floor(e.val);
     if(e.k==='barrel'){addSquad(e.men);shatter(e.x,e.z,20,[0x8a5a2e,0x6d4522,0xa5713c,0x4c4f57]);puff(e.x,.9,e.z,.9,[.26,.18,.11],{a:.7,T:.8,vy:.9,gr:1.5});wave(e.x,e.z,1.7,[.9,.55,.25],.3);pop('+'+e.men,e.x,2.6,e.z,'#ffd27a',1.6);snd('crack');coins(2)}
     else{gun=Math.max(gun,e.g2);I.gun.geometry=gunGeo[gun];shatter(e.x,e.z,22,[0x9fe6ff,0x5cc8f0,0xd8f6ff,0x6b727c],1);puff(e.x,1,e.z,1.7,[.8,3,5],{g:1,a:1,T:.16,vy:0,gr:.5});wave(e.x,e.z,2.1,[.3,1.3,2.2],.35);toast(GUNS[gun].n+'!');snd('shatter');snd('gun');coins(3)}}}
 function over(win){if(mode!=='play')return;mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
+/* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
+   Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
+const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
+const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
+function topRuns(d){const a=d&&d.top||[];for(const id of['tops','topm']){const e=$(id);e.hidden=!a.length;e.textContent='';const h=document.createElement('h2');h.textContent='Top runs';const o=document.createElement('ol');a.slice(0,3).forEach((q,i)=>{const l=document.createElement('li'),B=v=>{const b=document.createElement('b');b.textContent=v;return b};if(i===d.me)l.className='me';const u=document.createElement('span'),v=document.createElement('span');u.append('Level ',B(+q.level));v.append(B((+q.squad).toLocaleString()),' squad');l.append(i+1+' ',u,' ',v);o.append(l)});e.append(h,o)}}
+async function scores(level){if(!API)return;try{const q=level?await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({run:rid(),level,squad:Math.round(S.rsq)}),keepalive:true}):await fetch(API+'?run='+(S.rid||''));if(q.ok)topRuns(await q.json())}catch{}}
 /* a fresh run. The one it replaces is kept in the save as S.old */
-function wipe(){S.old={level:S.level,coins:S.coins,dmg:S.dmg,rate:S.rate,squad:S.squad,coin:S.coin,sh:S.sh,lives:S.lives};Object.assign(S,{lives:T.MAXLIFE,sh:0,hf:0,level:1,coins:0,dmg:0,rate:0,squad:0,coin:0});lastL=S.lives;save()}
-function finish(){const c=Math.round(earned),L=S.level,won=mode==='won',pc=Math.round(clamp(dist/(plan.length*T.ROW+30),0,1)*100);S.coins+=c;
+function wipe(){S.old={level:S.level,coins:S.coins,dmg:S.dmg,rate:S.rate,squad:S.squad,coin:S.coin,sh:S.sh,lives:S.lives};Object.assign(S,{rid:'',rsq:0,lives:T.MAXLIFE,sh:0,hf:0,level:1,coins:0,dmg:0,rate:0,squad:0,coin:0});lastL=S.lives;save()}
+function finish(){const c=Math.round(earned),L=S.level,won=mode==='won',pc=Math.round(clamp(dist/(plan.length*T.ROW+30),0,1)*100);S.coins+=c;S.rsq=Math.max(S.rsq,sqMax);scores(L);
   if(won){const up=L%T.LIFE===0&&S.lives<T.MAXLIFE;if(up){S.lives++;snd('gate')}lastL=S.lives;const c0=shCap();S.level++;S.best=Math.max(S.best,S.level);save();menu('Level '+L+' clear',`${squad} made it across. You earned ${c} coins.${up?' Bonus life!':''}${shCap()<c0?` You can hold ${shCap()} shield${shCap()>1?'s':''} at most now.`:''}${L===T.HALFAFTER?' Shields drop as halves from here, at least two a level, and two make a whole one. You no longer lose one each round.':''}${L%T.STEP===0?' Danger goes up from here: enemies are tougher, faster and there are more of them.':''}`,'Play level '+S.level)}
   else if(--S.lives>0){save();menu('Squad wiped out',`You got ${pc}% across and earned ${c} coins. ${S.lives===1?'This is your last life.':S.lives+' lives left.'}`,'Try level '+L+' again')}
   else{const nb=L>=S.best;S.best=Math.max(S.best,L);wipe();menu('Game over',`You reached level ${L}${nb?', your best yet':'. Your best is level '+S.best}. Coins and upgrades are gone and it's back to level 1.`,'Start over')}
@@ -816,7 +829,7 @@ const dome2=new THREE.Mesh(new THREE.SphereGeometry(1,40,20,0,Math.PI*2,0,Math.P
   float w=.5+.5*sin(p.y*9.-t*9.);vec3 k=vec3(.25,1.05,1.9);gl_FragColor=vec4(k*(f*1.5+e*(.22+.3*w)+.05+h*(.35+e))*a,1.);}`}));dome2.frustumCulled=false;dome2.renderOrder=6;dome2.visible=false;scene.add(dome2);
 const tag=label(1.05);scene.add(tag);
 let hs='';function hud(){const w=GUNS[gun].n,q=clamp(dist/(plan.length*T.ROW+30),0,1)||0,h=[S.level,w,squad,Math.floor(S.coins+(mode==='menu'?0:earned)),q.toFixed(3),boss&&boss.hp|0,S.lives,S.sh,S.hf,mode,shT>0?shT.toFixed(2):0,pcT<90?pcT.toFixed(2):0].join();if(h===hs)return;hs=h;
-  {const q=$('pcb'),sl=pcT<T.SLOWT,fa=!sl&&pcT<90;q.hidden=mode!=='play';q.className=sl?'slow':fa?'fast':'';q.lastChild.style.width=(sl?(1-pcT/T.SLOWT)*100:fa?(1-(pcT-T.SLOWT)/T.FASTT)*100:0)+'%'}$('shb').hidden=mode!=='play';$('shn').textContent=(S.hf?(S.sh||'')+'½':S.sh)+'/'+shCap();$('shb').className=S.sh||shT>0?'':'off';$('shb').lastChild.style.width=Math.max(0,shT/T.SHIELD*100)+'%';$('row').className=mode==='menu'?'':'ing';$('lv').textContent=S.level;$('lf').innerHTML=innerWidth<430?'♥×'+S.lives:'♥'.repeat(S.lives)+'<s>'+'♥'.repeat(T.MAXLIFE-S.lives)+'</s>';$('lf').setAttribute('aria-label',S.lives+' lives');$('wp').textContent=w;$('sq').textContent=squad;$('co').textContent=Math.floor(S.coins+(mode==='menu'?0:earned));$('bar').firstChild.style.width=q*100+'%';
+  {const q=$('pcb'),sl=pcT<T.SLOWT,fa=!sl&&pcT<90;q.hidden=mode!=='play';q.className=sl?'slow':fa?'fast':'';q.lastChild.style.width=(sl?(1-pcT/T.SLOWT)*100:fa?(1-(pcT-T.SLOWT)/T.FASTT)*100:0)+'%'}$('shb').hidden=mode!=='play';shIcons();$('shb').className=S.sh||shT>0?'':S.hf?'hf':'off';$('shb').lastChild.style.width=Math.max(0,shT/T.SHIELD*100)+'%';$('row').className=mode==='menu'?'':'ing';$('lv').textContent=S.level;$('lf').innerHTML=innerWidth<430?'♥×'+S.lives:'♥'.repeat(S.lives)+'<s>'+'♥'.repeat(T.MAXLIFE-S.lives)+'</s>';$('lf').setAttribute('aria-label',S.lives+' lives');$('wp').textContent=w;$('sq').textContent=squad;$('co').textContent=Math.floor(S.coins+(mode==='menu'?0:earned));$('bar').firstChild.style.width=q*100+'%';
   if(boss){const w=clamp(boss.hp/boss.max,0,1)*100+'%',q=$('bossbar').children;q[0].style.width=q[1].style.width=w}}
 
 /* ================= menu ================= */
@@ -831,7 +844,7 @@ const ico=()=>{$('snd').innerHTML=svg(S.mute?IC.off:IC.on)};ico();$('pau').inner
 $('snd').onclick=()=>{S.mute=!S.mute;audio();save();ico();vols()};
 let wasPlay=false;
 function ask(){if(!$('sure').hidden)return;if(mode==='won'||mode==='lost')return;wasPlay=mode==='play';if(wasPlay)pause(true);$('menu').hidden=true;$('sp').textContent=`You're on level ${S.level}. This starts a new run with ${T.MAXLIFE} lives and clears your coins, upgrades and shields. Your best level is kept.`;$('no').textContent=wasPlay?'Keep playing':'Cancel';$('sure').hidden=false;$('no').focus()}
-function unask(yes){if($('sure').hidden)return;$('sure').hidden=true;if(yes){S.best=Math.max(S.best,S.level);wipe();mode='menu';audio();start()}else if(wasPlay)pause(false);else $('menu').hidden=false}
+function unask(yes){if($('sure').hidden)return;$('sure').hidden=true;if(yes){S.best=Math.max(S.best,S.level);S.rsq=Math.max(S.rsq,sqMax);if(S.rsq)scores(S.level);wipe();mode='menu';audio();start()}else if(wasPlay)pause(false);else $('menu').hidden=false}
 $('rst').onclick=()=>{$('rst').blur();ask()};$('no').onclick=()=>unask(false);$('yes').onclick=()=>unask(true);
 function pause(on){if(on&&mode==='play'){mode='pause';menu('Paused','Level '+S.level+', squad of '+squad+'.','Resume')}else if(!on&&mode==='pause'){mode='play';lock();$('menu').hidden=true;$('boss').hidden=!boss}}
 $('pau').onclick=()=>{if($('sure').hidden)pause(mode==='play')};
@@ -856,7 +869,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ================= loop ================= */
 let last=0;function frame(n){requestAnimationFrame(frame);const raw=(n-last)/1000||0,dt=Math.min(.05,raw);last=n;if(mode!=='pause'){const k=dt>.026?2:1;for(let i=0;i<k;i++)step(dt/k)}draw(mode==='pause'?0:dt);hud();music();quality(raw)}
-const ready=()=>{squad=1+S.squad;sync();menu(S.level>1?'Level '+S.level:'LaneShooter','Slide with the mouse or a finger. Shoot barrels for soldiers, pods for guns, and bad gates until they turn good. Stay out of red circles. Enemies that get past cost you men. Left click slows you down, then you sprint. Right click uses a blue shield and blocks everything for a moment.','Play');requestAnimationFrame(frame)};
+const ready=()=>{squad=1+S.squad;sync();menu(S.level>1?'Level '+S.level:'LaneShooter','Slide with the mouse or a finger. Shoot barrels for soldiers, pods for guns, and bad gates until they turn good. Stay out of red circles. Enemies that get past cost you men. Left click slows you down, then you sprint. Right click uses a blue shield and blocks everything for a moment.','Play');requestAnimationFrame(frame);scores()};
 Promise.race([document.fonts.load('40px "Lilita One"'),new Promise(r=>setTimeout(r,1500))]).then(ready,ready);
 /* used only for balance testing from the console */
 window.laneTest={T,pace,get pc(){return[pcT,pcV,dist]},get au(){return{AC,OUT,snd,SND,music,vols}},fixQ(i=0){holdQ=true;setQ(i)},get q(){return{ql,qLock,sharp:sharp()}},feed(ms,n){for(let i=0;i<n;i++)quality(ms/1000)},get info(){return{tris:ren.info.render.triangles,soldier:SQ.map(q=>q.n0/3),foe:FOE.map(f=>(f.S.n0||0)/3),ql}},get s(){return{mode,squad,gun,row,dist,bots,ents,boss,px,S,plan,dps:dps()}},set tx(v){tx=clamp(v,-3,3)},step,start,set sim(v){sim=v},reset(){mode='menu'},set S(v){if('hold' in v)noFire=v.hold;const{hold,...q}=v;Object.assign(S,q)}};

@@ -1,0 +1,65 @@
+import { DurableObject } from "cloudflare:workers";
+
+// Top runs for LaneShooter. Everything except /api/* is served straight from ./public.
+// Stored per run: a random id, the highest level, the biggest squad and when. Nothing about the person.
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+const RUN = /^[0-9a-f]{24}$/;
+const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/scores") return json({ error: "not found" }, 404);
+    const board = env.SCORES.get(env.SCORES.idFromName("laneshooter"));
+
+    if (request.method === "GET") {
+      const run = url.searchParams.get("run") || "";
+      return json(await board.top(RUN.test(run) ? run : ""));
+    }
+    if (request.method === "POST") {
+      if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
+      const text = await request.text();
+      if (text.length > 300) return json({ error: "too big" }, 413);
+      let b;
+      try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
+      if (!b || typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
+      const result = await board.add(b.run, b.level, b.squad, request.headers.get("cf-connecting-ip") || "");
+      return result ? json(result) : json({ error: "slow down" }, 429);
+    }
+    return json({ error: "method" }, 405);
+  },
+};
+
+export class Scores extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS runs (run TEXT PRIMARY KEY, level INTEGER NOT NULL, squad INTEGER NOT NULL, at INTEGER NOT NULL)");
+    this.hits = new Map(); // in memory only: posts per address in the current minute
+  }
+
+  top(run) {
+    const rows = this.sql.exec("SELECT run, level, squad FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 3").toArray();
+    return { top: rows.map(({ level, squad }) => ({ level, squad })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
+  }
+
+  add(run, level, squad, ip) {
+    const now = Date.now(), minute = Math.floor(now / 60000);
+    if (this.minute !== minute) { this.minute = minute; this.hits.clear(); }
+    const n = (this.hits.get(ip) || 0) + 1;
+    this.hits.set(ip, n);
+    if (n > 20) return null;
+
+    // A run climbs a level at a time, so a big jump is not real play. The first report can be higher: older saves join mid-run.
+    const old = this.sql.exec("SELECT level, squad FROM runs WHERE run = ?", run).toArray()[0];
+    if (level > (old ? old.level + 3 : 60)) return this.top(run);
+    this.sql.exec(
+      "INSERT INTO runs (run, level, squad, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(run) DO UPDATE SET level = max(level, ?2), squad = max(squad, ?3), at = CASE WHEN ?2 > level OR ?3 > squad THEN ?4 ELSE at END",
+      run, level, squad, now,
+    );
+    // keep the table small
+    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 100)", now - 3 * 86400000);
+    return this.top(run);
+  }
+}

@@ -1,10 +1,11 @@
 # play.swilliams.xyz
 
-Static site on Cloudflare Workers. Every push to `main` goes live.
+Site on Cloudflare Workers: static files, plus `/api/scores` for the shared top runs. Every push to `main` goes live.
 
 - `public/index.html`: the launcher. It reads `public/games.json`.
 - `public/games/<id>/`: one folder per game, with `index.html` and `cover.jpg` (8:5).
 - `public/lib/`: shared libraries, version in the file name.
+- `src/worker.js`: the score service. It stores a random run id, level, squad size and time in a Durable Object.
 - `wrangler.jsonc`: Cloudflare settings. There is no build command.
 
 ## Add a game
