@@ -1142,7 +1142,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-01T19:34:58Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-01T19:40:34Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1350,14 +1350,14 @@ function achNext(){const id=achQ.shift(),e=$('achb');if(!id){achT=0;e.className=
 /* the patch notes, newest first. A new date at the top brings the dot back on the button */
 const NEWS=[['January 1, 2027',[
   ['Accounts',['Pick a player name to play. No email or password.','You get a 6-digit code to sign in on another device. Write it down.','Your scores, Boss Tokens, perks and achievements are saved to your account.','Change your name for 2 Boss Tokens, or delete your account, under Show code.']],
-  ['New bosses',['The Rabid Red Squirrel throws acorns and bites. A bite makes your squad rabid.','The Gunslinger: watch for "Draw!"','The Terrible Tabby: yarn balls, a laser pointer pounce, and a swat that covers 75% of the road.','There are 13 bosses now, and then they loop.']],
-  ['Hardcore mode',['One life, 2 shields and no heart drops.','Boss Tokens drop twice as often and are worth double.']],
-  ['Boss Tokens and perks',['Bosses can drop Boss Tokens. Spend them on 13 permanent perks.','New Special branch. The first perk, Too Easy, makes Hardcore up to 50% harder.','From level 54 you can spend 3 tokens to keep a dead run going, once per run.','Far enough into a run, you can watch an ad for one extra heart. Once per account, not on Hardcore.']],
-  ['Achievements',['22 to earn. The 6 hardest pay a Boss Token.','See what % of players have each one.','Put a badge next to your name on Top runs.','Scores already on your account count.']],
-  ['Difficulty and bosses',['The old Normal is now Easy, and there is a new, tougher Hard.','All bosses are about equally hard, and their attacks land faster.','Bosses ignore your first 2.5 seconds of bullets.','Ricky and Hometown Hero hit a wider area.',"Doctor Noah's gas now poisons your squad.",'Elites have about 3 times the health.']],
-  ['Guns and drops',['1 in 6 gun pods is bad. It glows red and drops your gun a level.',"Every pod shows the gun's name above it.",'Men left after a boss turn into coins.','Bosses drop a heart every 7 levels.']],
+  ['New bosses',['The Rabid Red Squirrel: throws acorns and bites. A bite makes your squad rabid.','The Gunslinger: watch for "Draw!"','The Terrible Tabby: yarn balls, a laser pointer pounce, and a swat that covers 75% of the road.','There are 13 bosses now, and then they loop.']],
+  ['Boss Tokens and perks',['Bosses can drop Boss Tokens. Spend them on 13 permanent perks.','New Special branch. The first perk, Too Easy, makes Hardcore up to 50% harder.','From level 54, you can spend 3 tokens to keep a dead run going, once per run.']],
+  ['Hardcore mode',['One life, 2 shields, and no heart drops.','Boss Tokens drop twice as often and are worth double.']],
+  ['Achievements',['22 to earn. The 6 hardest pay a Boss Token.','See what % of players have each one.','Put a badge next to your name on Top runs.']],
+  ['Difficulty and bosses',['Total rebalance of all bosses.','Elites have about 3 times the health.']],
+  ['Guns and drops',['Gun pods can now be a downgrade. Those glow red and drop your gun a level.',"Every pod shows the gun's name above it.",'Men left after a boss turn into coins.','Bosses can drop a heart.']],
   ['Top runs',['Separate Clean and Perks boards for each difficulty, now with run times.','Scores from before accounts are locked in the OG Playtests tab for good.','Shows how many players are active right now.']],
-  ['Controls and screen',['Phones: Shield is above Slow on the left, and steering follows your finger with no lag.','Phones: fixed the squad freezing when you let go of a button.','Bigger top bar, centered over the road.']]]]];
+  ['Controls and screen',['Phones: Shield is now above Slow on the left, and steering follows your finger with no lag.','Phones: fixed the squad freezing when you let go of a button.','Bigger top bar, centered over the road.']]]]];
 $('nwb').classList.toggle('dot',LS('ls.news')!==NEWS[0][0]);
 $('nwb').onclick=()=>{const e=$('news'),x=q=>q.replace(/&/g,'&amp;').replace(/</g,'&lt;');e.innerHTML=NEWS.map(([d,g],i)=>`<header><div><h2${i?'':' id="nwh"'}>What's new</h2><small>${d}</small></div>${i?'':'<button id="nwx" aria-label="Close">✕</button>'}</header><div class="tx" tabindex="0">${g.map(([h,l])=>`<section><h3>${h}</h3><ul>${l.map(t=>`<li>${x(t)}</li>`).join('')}</ul></section>`).join('')}</div>`).join('');e.hidden=false;LS('ls.news',NEWS[0][0]);$('nwb').classList.remove('dot');$('nwx').onclick=()=>{e.hidden=true;$('nwb').focus()};$('nwx').focus()};
 addEventListener('keydown',e=>{if(!$('news').hidden){e.stopImmediatePropagation();if(e.key==='Escape')$('nwx').click()}},true);
