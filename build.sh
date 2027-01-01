@@ -15,9 +15,19 @@ r('<button id="go">Play</button>','<button id="go">Play</button>\n<a id="home" h
 r('#go{width:100%;','#home{display:block;text-align:center;margin-top:10px;padding:9px;color:var(--dim)}#home:hover{color:var(--ink)}\n#go{width:100%;')
 import re # testing tools stay in the artifact
 s=re.sub(r"<!--test-->.*?<!--/test-->\n?","",s,flags=re.S);s=re.sub(r"/\*test\*/.*?/\*/test\*/\n?","",s,flags=re.S)
-assert not re.search(r"\btst\b|Boss only|\$\('t[lmpgb]'\)|/?test\*/",s),"test tools left in"
+assert not re.search(r"\btst\b|Boss only|\$\('t[lmpgbtzu]'\)|/?test\*/",s),"test tools left in"
 open(p,'w').write(s)
 P
+# the game carries its own stamp, so it can tell when the site has a newer one
+stamp() { python3 - <<'P'
+import json,re
+v=next(x["updated"] for x in json.load(open("public/games.json")) if x["id"]=="laneshooter")
+p="public/games/laneshooter/index.html";s=open(p).read()
+s,n=re.subn(r"const VER='[^']*'","const VER='"+v+"'",s);assert n==1
+open(p,"w").write(s)
+P
+}
+stamp
 # stamp the launcher with the time, only when the game really changed
 if [ -n "$(git status --porcelain public/games/laneshooter)" ]; then
   python3 - <<'P'
@@ -27,5 +37,6 @@ for x in g:
     if x["id"]=="laneshooter":x["updated"]=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 open(p,"w").write(json.dumps(g,indent=2)+"\n")
 P
+  stamp
 fi
 echo built
