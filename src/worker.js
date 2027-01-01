@@ -129,10 +129,12 @@ export class Scores extends DurableObject {
 
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE diff = ? AND perk = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff, perk).toArray();
+      const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE player <> '' AND diff = ? AND perk = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff, perk).toArray();
       return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
     }));
-    return { ...boards[1], boards, perks }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
+    // og: every run from before accounts, all modes in one list. Nothing new can land here
+    const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
+    return { ...boards[1], boards, perks, og }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
   }
 
   // Counts one try and says whether it is still within the limit for this hour (or other span).
@@ -240,7 +242,7 @@ export class Scores extends DurableObject {
     // finished test runs go now, ones left open go after a day
     this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
-    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff, perk ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
+    this.sql.exec("DELETE FROM runs WHERE player <> '' AND at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff, perk ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs WHERE player <> '') WHERE n <= 100)", now - 3 * 86400000);
     return this.top(run);
   }
 }
