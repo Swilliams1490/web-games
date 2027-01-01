@@ -23,8 +23,8 @@ const newCode = () => {
   do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294000000); // no bias
   return String(n % 1000000).padStart(6, "0");
 };
-// What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1] };
+// What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, ad = the one free heart is gone.
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], used: [5000, 1], ad: [1, 0] };
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
   const t = {};
@@ -168,6 +168,7 @@ export class Scores extends DurableObject {
     if (!id) return null;
     if (!this.allow("save:" + id, 200)) return { error: "slow down" };
     const o = this.perm(id);
+    if (o.t.ad) n.t.ad = 1;
     if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), id);
     return { perm: this.perm(id) };
   }
