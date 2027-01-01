@@ -1,10 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
+import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from "obscenity";
 
 // Top runs for LaneShooter. Everything except /api/* is served straight from ./public.
-// Stored per run: a random id, the highest level, the biggest squad and when. Nothing about the person.
+// Stored per run: a random id, the highest level, the biggest squad, when, and a name if the player typed one.
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 const RUN = /^[0-9a-f]{24}$/;
+const rude = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
+// letters, digits and a little punctuation, 12 at most. A rude name is dropped and the score still counts.
+const cleanName = (v) => {
+  const n = [...v.normalize("NFKC").replace(/[^\p{L}\p{N} ._'-]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 12).join("").trim();
+  return n && !rude.hasMatch(n) && !rude.hasMatch(n.replace(/[ ._'-]/g, "")) ? n : "";
+};
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
 export default {
@@ -24,7 +31,7 @@ export default {
       let b;
       try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
       if (!b || typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
-      const result = await board.add(b.run, b.level, b.squad, request.headers.get("cf-connecting-ip") || "");
+      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, request.headers.get("cf-connecting-ip") || "");
       return result ? json(result) : json({ error: "slow down" }, 429);
     }
     return json({ error: "method" }, 405);
@@ -36,15 +43,16 @@ export class Scores extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS runs (run TEXT PRIMARY KEY, level INTEGER NOT NULL, squad INTEGER NOT NULL, at INTEGER NOT NULL)");
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "name")) this.sql.exec("ALTER TABLE runs ADD COLUMN name TEXT NOT NULL DEFAULT ''");
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
 
   top(run) {
-    const rows = this.sql.exec("SELECT run, level, squad FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 3").toArray();
-    return { top: rows.map(({ level, squad }) => ({ level, squad })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
+    const rows = this.sql.exec("SELECT run, level, squad, name FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 3").toArray();
+    return { top: rows.map(({ level, squad, name }) => ({ level, squad, name })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
   }
 
-  add(run, level, squad, ip) {
+  add(run, level, squad, name, ip) {
     const now = Date.now(), minute = Math.floor(now / 60000);
     if (this.minute !== minute) { this.minute = minute; this.hits.clear(); }
     const n = (this.hits.get(ip) || 0) + 1;
@@ -58,6 +66,7 @@ export class Scores extends DurableObject {
       "INSERT INTO runs (run, level, squad, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(run) DO UPDATE SET level = max(level, ?2), squad = max(squad, ?3), at = CASE WHEN ?2 > level OR ?3 > squad THEN ?4 ELSE at END",
       run, level, squad, now,
     );
+    if (name !== null) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
     // keep the table small
     this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 100)", now - 3 * 86400000);
     return this.top(run);
