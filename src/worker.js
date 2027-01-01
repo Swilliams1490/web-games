@@ -57,7 +57,7 @@ export default {
 
     if (scores) {
       if (typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
-      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2, 3].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key, whole(b.secs, 360000) ? b.secs : null);
+      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2, 3].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key, whole(b.secs, 360000) ? b.secs : null, b.perks);
       return result ? json(result) : json({ error: "slow down" }, 429);
     }
 
@@ -94,6 +94,8 @@ export class Scores extends DurableObject {
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "diff")) this.sql.exec("ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1");
     // seconds played; empty for runs from before it was kept
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "secs")) this.sql.exec("ALTER TABLE runs ADD COLUMN secs INTEGER");
+    // 1 when the run had perks on or took an extra heart. Those have their own lists
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "perk")) this.sql.exec("ALTER TABLE runs ADD COLUMN perk INTEGER NOT NULL DEFAULT 0");
     // Jan 1 2027: every difficulty moved up one (old normal is easy now). Runs moved with it once; `was` keeps where they came from.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "was")) {
       this.sql.exec("ALTER TABLE runs ADD COLUMN was INTEGER");
@@ -108,11 +110,11 @@ export class Scores extends DurableObject {
   }
 
   top(run) {
-    const boards = [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE diff = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff).toArray();
+    const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
+      const rows = this.sql.exec("SELECT run, level, squad, name, secs FROM runs WHERE diff = ? AND perk = ? ORDER BY level DESC, squad DESC, at ASC LIMIT 10", diff, perk).toArray();
       return { top: rows.map(({ level, squad, name, secs }) => ({ level, squad, name, secs })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
-    });
-    return { ...boards[1], boards }; // top and me on their own are the normal list, for pages opened before the three lists
+    }));
+    return { ...boards[1], boards, perks }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
   }
 
   // Counts one try and says whether it is still within the limit for this hour (or other span).
@@ -177,7 +179,7 @@ export class Scores extends DurableObject {
     if (token) this.sql.exec("DELETE FROM keys WHERE token = ?", token);
   }
 
-  add(run, level, squad, name, ip, done, diff, token, secs) {
+  add(run, level, squad, name, ip, done, diff, token, secs, perks) {
     const now = Date.now(), minute = Math.floor(now / 60000);
     if (this.minute !== minute) { this.minute = minute; this.hits.clear(); }
     const n = (this.hits.get(ip) || 0) + 1;
@@ -193,6 +195,9 @@ export class Scores extends DurableObject {
       run, level, squad, now, diff,
     );
     if (secs) this.sql.exec("UPDATE runs SET secs = max(coalesce(secs, 0), ?) WHERE run = ?", secs, run);
+    // pages from before the two lists don't say: go by what the player owns
+    const owns = () => { const t = token && this.sql.exec("SELECT p.tree AS tree FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0]?.tree; return !!t && Object.keys(JSON.parse(t)).some((k) => k !== "used" && k !== "ad"); };
+    if (perks === true || (perks === undefined && owns())) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
     // a claimed name only goes on a run from someone signed in to it
     const me = token ? this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player : "";
     const taken = !!name && name.toLowerCase() !== me && this.sql.exec("SELECT 1 FROM players WHERE id = ?", name.toLowerCase()).toArray().length > 0;
@@ -202,7 +207,7 @@ export class Scores extends DurableObject {
     // finished test runs go now, ones left open go after a day
     this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
-    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
+    this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff, perk ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
     return taken ? { ...this.top(run), taken } : this.top(run);
   }
 }
