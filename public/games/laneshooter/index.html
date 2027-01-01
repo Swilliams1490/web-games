@@ -100,15 +100,21 @@ const T={
   BRUTE:50,         // a brute who gets past costs one man per this much health left
   STEP:5,           // levels per danger step
   TOUGH:.02,        // extra enemy health per step
+  LIFEDROP:.08,     // chance that a level has a heart on the road
+  MOBS:1.08,        // ordinary enemies per group, times the old number
   LIFE:7,           // levels per bonus life
   MAXLIFE:5,
+  BOSSDMG:L=>Math.min(.6,.28+.012*L),             // share of the squad an ordinary boss's bomb can take; always below SLICK's
+  BOSSSIDE:L=>L<4?0:Math.min(.5,.14+.02*L),       // chance of a second bomb beside you, to catch a dodge
   /* SLICK: level 1, then every 4th level. n counts his returns (level 4 = 1, level 8 = 2...) */
-  SLICKHP:n=>n?1.45:2,                          // health, times a normal boss
-  SLICKDMG:n=>Math.min(.8,.5+.03*n),              // share of the squad a strike can take
-  SLICKRAD:n=>1.8,                                // how wide a strike is (a bomb is 1.4)
-  SLICKREST:n=>n?Math.max(.68,.8-.02*n):.75,      // time between attacks, times normal
-  SLICKCHAIN:n=>n<1?1:n<3?2:3,                    // strikes in a row
-  SLICKWARN:n=>Math.max(1,1.25-.04*n),            // seconds of warning
+  SLICKHP:n=>n?Math.min(1.4,1+.05*n):2,                          // health, times a normal boss
+  SLICKDMG:n=>Math.min(.75,.34+.04*n),            // share of the squad a strike can take
+  SLICKRAD:n=>1.5,                                // how wide a strike is (a bomb is 1.4)
+  SLICKREST:n=>n?Math.max(.9,1.2-.06*n):1.3,        // time between attacks, times normal
+  SLICKNEXT:.35,                                  // follow-up strikes do this much of the first one's damage
+  SLICKCHAIN:n=>n<1?1:n<4?2:3,                    // strikes in a row
+  SLICKSIDE:n=>n<2?0:Math.min(.11,.02*n),         // chance an attack brings a smaller second strike beside you
+  SLICKWARN:n=>Math.max(1.13,1.25-.04*n),         // seconds of warning
   BOSS_HOLD:-13
 };
 const GUNS=[
@@ -121,7 +127,7 @@ const GUNS=[
 ];
 const gunDps=g=>g.d*g.r*g.p*(g.splash?1.3:1);
 const UPS=[['dmg','Damage','+12%'],['rate','Fire rate','+8%'],['squad','Start squad','+1'],['coin','Coins','+15%']];
-const BOSSES=['Old Bones','Big Tony','The Collector','Tank','Last Rites','Knuckles'];
+const BOSSES=[['Old Bones',1],['Big Tony',0],['The Collector',1],['Tank',0],['Last Rites',1],['Knuckles',0]];let lastB=-1; // 1 = reaper, 0 = big guy
 
 /* save */
 let S={level:1,lives:3,sh:0,best:1,coins:0,dmg:0,rate:0,squad:0,coin:0,mute:false,va:80,vm:62,vg:70,ve:72,vv:0};
@@ -512,8 +518,8 @@ function makePlan(L){const n=Math.min(14+L,30),a=['barrel','swarm'];const pool=[
 
 function clear(){dead=[];shT=0;pcT=99;pcV=1;ents.forEach(killMesh);ents=[];bots.forEach(b=>b.lab?.kill());bots=[];shots=[];zaps=[];if(boss){boss.m.removeFromParent();boss.m.material.dispose()}boss=null;$('boss').hidden=true}
 const killMesh=e=>{e.lab?.kill();if(e.m){e.m.removeFromParent();e.m.traverse(o=>{if(o.userData.own){o.geometry.dispose();o.material.dispose()}})}};
-function start(){clear();const had=S.sh;S.sh=Math.min(Math.max(0,had-T.SHIELDTOLL),shCap());const toll=had-S.sh;if(toll)save();plan=makePlan(S.level);row=0;dist=0;nextRow=0;squad=1+S.squad;units=[];gun=0;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';sync();$('menu').hidden=true;hud();toast(tier()&&(S.level-1)%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(toll?' · −'+toll+' shield'+(toll>1?'s':''):''));lastL=S.lives}
-let lastL=S.lives,shT=0;
+function start(){clear();const had=S.sh;S.sh=Math.min(Math.max(0,had-T.SHIELDTOLL),shCap());const toll=had-S.sh;if(toll)save();plan=makePlan(S.level);lifeRow=R()<T.LIFEDROP?2+Math.floor(R()*(plan.length-3)):-1;row=0;dist=0;nextRow=0;squad=1+S.squad;units=[];gun=0;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';sync();$('menu').hidden=true;hud();toast(tier()&&(S.level-1)%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(toll?' · −'+toll+' shield'+(toll>1?'s':''):''));lastL=S.lives}
+let lastL=S.lives,shT=0,lifeRow=-1;
 /* full protection for a moment: nothing at all can cost you men while it is up */
 const shCap=()=>Math.max(1,T.SHIELDMAX-Math.floor((S.level-1)/T.SHIELDCUT));
 function shield(){if(mode!=='play'||shT>0||S.sh<1)return;S.sh--;shT=T.SHIELD;save();snd('shup')}
@@ -556,12 +562,15 @@ const DIV=[1/4,1/3,1/2,1,2],DN=['÷4','÷3','÷2','×1','×2'];
 function gateLook(e){if(e.kind==='div'){const i=clamp(Math.floor(e.val),0,4),c=i<3?0xff2fa0:i===3?0x9aa4b8:0xb07cff;e.p.material=gm(c,.34);e.f.material=gm(c,1);e.lab.set(DN[i]);return}
   const good=e.kind!=='add'||e.val>=0,c=e.kind==='mul'?0xb07cff:e.kind==='rate'?0xffa53d:good?0x35c8ff:0xff3d55;e.p.material=gm(c,.34);e.f.material=gm(c,1);
   e.lab.set(e.kind==='mul'?'×'+e.val:e.kind==='rate'?'Rate +'+e.val+'%':(e.val>=0?'+':'−')+Math.abs(Math.floor(e.val)))}
-function swarm(z,n,hp,sp=1){const L=S.level,ok=FOE.map((f,i)=>i).filter(i=>FOE[i].lv<=L&&FOE[i].w),lead=ok[R()*ok.length|0],tot=ok.reduce((q,i)=>q+FOE[i].w,0);
+function swarm(z,n,hp,sp=1){n=Math.floor(n*T.MOBS+R());const L=S.level,ok=FOE.map((f,i)=>i).filter(i=>FOE[i].lv<=L&&FOE[i].w),lead=ok[R()*ok.length|0],tot=ok.reduce((q,i)=>q+FOE[i].w,0);
   for(let i=0;i<n&&bots.length<MB;i++){let ty=lead;if(R()<.62){let q=R()*tot;for(const k of ok)if((q-=FOE[k].w)<=0){ty=k;break}}const f=FOE[ty],h=Math.max(1,hp*f.hp);
     bots.push({ty,x:rnd(-1,1)*Math.min(4,1.4+n*.07),z:z-rnd(0,2+n*.11),hp:h,max:h,s:rnd(.94,1.08),ph:R(),v:rnd(1,1.9)*sp*f.v,fl:0,c:rnd(.72,1.15)})}}
 function elite(x,z,hp){const b={ty:5,x,z,hp,max:hp,s:2,ph:R(),v:.8,fl:0,c:1,elite:true};b.lab=label(1.2,'#ffd1d1');if(!sim)scene.add(b.lab);bots.push(b)}
 const gShield=(()=>{const h=new THREE.Shape();h.moveTo(0,.62);h.lineTo(.5,.42);h.lineTo(.5,.02);h.bezierCurveTo(.5,-.34,.24,-.56,0,-.7);h.bezierCurveTo(-.24,-.56,-.5,-.34,-.5,.02);h.lineTo(-.5,.42);h.closePath();const g=new THREE.ExtrudeGeometry(h,{depth:.12,bevelEnabled:true,bevelSize:.05,bevelThickness:.05,bevelSegments:3});g.translate(0,0,-.06);return g})(),
   mShield=new THREE.MeshStandardMaterial({color:0x2d8fe8,metalness:.6,roughness:.25,emissive:0x1f8cff,emissiveIntensity:1.3}),gHalo=new THREE.TorusGeometry(.78,.035,8,36),mHalo=hot(.5,2.4,4.4);
+const gHeart=(()=>{const h=new THREE.Shape();h.moveTo(0,-.6);h.bezierCurveTo(-.95,.05,-.66,.68,-.3,.6);h.bezierCurveTo(-.12,.57,0,.4,0,.27);h.bezierCurveTo(0,.4,.12,.57,.3,.6);h.bezierCurveTo(.66,.68,.95,.05,0,-.6);const g=new THREE.ExtrudeGeometry(h,{depth:.16,bevelEnabled:true,bevelSize:.07,bevelThickness:.07,bevelSegments:4,curveSegments:14});g.center();return g})(),
+  mHeart=new THREE.MeshStandardMaterial({color:0xff2f5e,metalness:.25,roughness:.3,emissive:0xff1f4c,emissiveIntensity:.9}),mHalo2=hot(4.6,.7,1.4);
+function lifeDrop(x,z){const g=new THREE.Group(),m=mesh(gHeart,mHeart),h=new THREE.Mesh(gHalo,mHalo2);h.rotation.x=-Math.PI/2;h.position.y=.06;m.position.y=1.15;g.add(m,h);ent({k:'life',x,z,m2:m},g)}
 function shieldDrop(x,z){const g=new THREE.Group(),m=mesh(gShield,mShield),h=new THREE.Mesh(gHalo,mHalo);h.rotation.x=-Math.PI/2;h.position.y=.06;m.position.y=1.15;g.add(m,h);ent({k:'shield',x,z,m2:m},g)}
 function saw(z){const g=new THREE.Group(),s=mesh(gSaw,vmat({roughness:.28,metalness:.9}));s.position.y=.35;g.add(s);const t=new THREE.Mesh(new THREE.PlaneGeometry(8.6,.3),gm(0xff5a3d,.6));t.rotation.x=-Math.PI/2;t.position.y=.03;t.name='t';g.add(t);ent({k:'saw',x:0,z,ph:R()*6,r:1.05,s,t},g)}
 
@@ -587,9 +596,9 @@ function spawnRow(k){const e=eff(),L=S.level,z=ZS,side=R()<.5?-1:1;
   else if(k==='saw'){saw(z);if(tier()>1&&R()<.6)saw(z-6);swarm(z-5,Math.min(8+L,Math.ceil(e*.5)),Math.max(1,e*.5/(8+L)))}}
 
 const ROMAN=n=>{let o='';for(const[v,c]of[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){o+=c;n-=v}return o};
-function spawnBoss(){const slk=S.level===1||S.level%4===0,sn=S.level===1?0:S.level/4,hp=Math.ceil(eff()*(10+Math.min(S.level,20)*.3)*(slk?T.SLICKHP(sn):1)),odd=S.level%2&&!slk,bs=slk?SLK:FOE[odd?4:5].S,m=new THREE.Mesh(bs.geo(0),bs.mat({emissive:0x000000,side:odd?THREE.DoubleSide:THREE.FrontSide}));{m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.customDepthMaterial=bs.depth;}m.scale.setScalar(slk?3.15+Math.min(.3,sn*.05):odd?3.1:3.3);if(!sim)scene.add(m);boss={x:0,z:ZS+20,hp,max:hp,m,t:2,add:5,fl:0,ry:Math.PI,slick:slk,sn,q:[],name:slk?'SLICK'+(sn?' '+ROMAN(sn+1):''):BOSSES[(S.level-1)%BOSSES.length]};$('bn').textContent=boss.name;$('boss').hidden=sim;toast('Boss: '+boss.name);snd('boom')}
+function spawnBoss(){const slk=S.level===1||S.level%4===0,sn=S.level===1?0:S.level/4,hp=Math.ceil(eff()*(10+Math.min(S.level,20)*.3)*(slk?T.SLICKHP(sn):1)),pick=(()=>{let i;do i=Math.floor(R()*BOSSES.length);while(i===lastB);return slk?0:lastB=i})(),odd=BOSSES[pick][1]&&!slk,bs=slk?SLK:FOE[odd?4:5].S,m=new THREE.Mesh(bs.geo(0),bs.mat({emissive:0x000000,side:odd?THREE.DoubleSide:THREE.FrontSide}));{m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.customDepthMaterial=bs.depth;}m.scale.setScalar(slk?3.15+Math.min(.3,sn*.05):odd?3.1:3.3);if(!sim)scene.add(m);boss={x:0,z:ZS+20,hp,max:hp,m,t:2,add:5,fl:0,ry:Math.PI,slick:slk,sn,q:[],name:slk?'SLICK'+(sn?' '+ROMAN(sn+1):''):BOSSES[pick][0]};$('bn').textContent=boss.name;$('boss').hidden=sim;toast('Boss: '+boss.name);snd('boom')}
 const gRing=new THREE.RingGeometry(.82,1,32),gDisc=new THREE.CircleGeometry(1,32),gBomb=merge([[sph(.38),'#2a2238',0,0,0],[cyl(.08,.08,.22,6),'#ffb257',0,.42,0]]),mBomb=vmat();
-function bomb(x){const g=new THREE.Group(),a=new THREE.Mesh(gRing,gm(0xff3d55,.95)),b=new THREE.Mesh(gDisc,gm(0xff3d55,.32));a.rotation.x=b.rotation.x=-Math.PI/2;a.scale.setScalar(boss.slick?T.SLICKRAD(boss.sn)*1.07:1.5);a.position.y=b.position.y=.05;const c=mesh(gBomb,mBomb),zap=boss.slick;if(zap)c.visible=false;g.add(a,b,c);g.position.set(x,0,0);ent({k:'bomb',zap,x,z:0,t:0,T:zap?T.SLICKWARN(boss.sn):1.25,d:zap?T.SLICKDMG(boss.sn):.3,rr:zap?T.SLICKRAD(boss.sn):1.4,b,c,sx:boss.x-x,sz:boss.z},g)}
+function bomb(x,sm){const g=new THREE.Group(),a=new THREE.Mesh(gRing,gm(0xff3d55,.95)),b=new THREE.Mesh(gDisc,gm(0xff3d55,.32));a.rotation.x=b.rotation.x=-Math.PI/2;a.scale.setScalar(boss.slick?(sm===1?1.3:T.SLICKRAD(boss.sn))*1.07:1.5);a.position.y=b.position.y=.05;const c=mesh(gBomb,mBomb),zap=boss.slick;if(zap)c.visible=false;g.add(a,b,c);g.position.set(x,0,0);ent({k:'bomb',zap,x,z:0,t:0,T:zap?T.SLICKWARN(boss.sn):1.25,d:zap?T.SLICKDMG(boss.sn)*(sm===1?.6:sm?T.SLICKNEXT:1):T.BOSSDMG(S.level),rr:zap?(sm===1?1.3:T.SLICKRAD(boss.sn)):1.4,b,c,sx:boss.x-x,sz:boss.z},g)}
 
 /* ---- damage ---- */
 function killBot(b){b.dead=true;b.lab?.kill();const f=FOE[b.ty];burst(b.x,.7*b.s,b.z,f.o?0x5c5348:0xd42222,b.elite?14:3);fall(I.foe[b.ty],b,f.S.T.value,1);coins(b.elite?5:.35);if(b.elite&&b.z<-2&&R()<.21)shieldDrop(clamp(b.x,-3.2,3.2),b.z);snd('thud');if(R()<.12||b.elite)snd('growl')}
@@ -611,7 +620,7 @@ function finish(){const c=Math.round(earned),L=S.level,won=mode==='won',pc=Math.
 function step(dt){time+=dt;if(mode==='play'&&pcT<90){const was=pcT;pcT+=dt;if(was<T.SLOWT&&pcT>=T.SLOWT)snd('fast');if(pcT>=T.SLOWT+T.FASTT)pcT=99}
   pcV+=((mode==='play'?pcT<T.SLOWT?T.SLOW:pcT<T.SLOWT+T.FASTT?T.FAST:1:1)-pcV)*Math.min(1,dt*9);runPh+=dt*1.75*(.35+.65*pcV);if(shT>0&&mode==='play'){shT-=dt;if(shT<=0)snd('shdown')}domeHit=Math.max(0,domeHit-dt*4);const live=mode==='play',mv=(live||mode==='won')?T.SPEED*pcV*dt:mode==='menu'?2*dt:0;scroll+=mv;
   if(live){px+=(tx-px)*Math.min(1,dt*T.STEER);dist+=mv;
-    if(row<plan.length&&dist>=nextRow){spawnRow(plan[row]);if(row>1&&R()<T.SHIELDROW||row===plan.length-1&&R()<.45)shieldDrop(rnd(-3,3),ZS-6.2);row++;nextRow+=T.ROW}
+    if(row<plan.length&&dist>=nextRow){spawnRow(plan[row]);if(row>1&&R()<T.SHIELDROW||row===plan.length-1&&R()<.45)shieldDrop(rnd(-3,3),ZS-6.2);if(row===lifeRow)lifeDrop(rnd(-3,3),ZS-3.4);row++;nextRow+=T.ROW}
     else if(row>=plan.length&&!boss&&dist>=nextRow+42)spawnBoss();
     /* shooting */
     /* every soldier has their own trigger finger, so it sounds and looks like a firefight, not a volley */
@@ -629,7 +638,7 @@ function step(dt){time+=dt;if(mode==='play'&&pcT<90){const was=pcT;pcT+=dt;if(wa
   for(const s of shots){const z0=s.z;s.z-=s.v*dt;if(s.sp&&R()<.7)puff(s.x,.95,s.z+.6,.14,[.32,.3,.3],{a:.4,T:.7,vy:.25,gr:2.4});s.x+=s.vx*dt;if(s.z<-T.RANGE||Math.abs(s.x)>4.7){s.dead=true;continue}
     let best=null,bz=-1e9,t=0;
     for(const b of bots)if(!b.dead&&b.z>bz&&b.z<z0+.5&&b.z>s.z-.45*b.s&&Math.abs(b.x-s.x)<.5*b.s){best=b;bz=b.z;t=1}
-    for(const e of ents){if(e.dead||e.k==='saw'||e.k==='bomb'||e.k==='shield')continue;
+    for(const e of ents){if(e.dead||e.k==='saw'||e.k==='bomb'||e.k==='shield'||e.k==='life')continue;
       /* gates never stop a shot: each one charges the gate once and flies on */
       if(e.k==='gate'){if((e.kind==='add'||e.kind==='div')&&!e.used&&s.lg!==e&&e.z<z0+.4&&e.z>s.z&&Math.abs(e.x-s.x)<e.w/2){s.lg=e;hitEnt(e,s.d)}continue}
       const r=e.r,q=e.r*.8;if(e.z+q>bz&&e.z<z0+.4&&e.z+q>s.z&&Math.abs(e.x-s.x)<r){best=e;bz=e.z+q;t=2}}
@@ -659,12 +668,13 @@ function step(dt){time+=dt;if(mode==='play'&&pcT<90){const was=pcT;pcT+=dt;if(wa
         else{pop((v>=0?'+':'−')+Math.abs(v),px,2.6,-1,v>=0?'#8fe4ff':'#ff8b98',1.8);snd(v>=0?'gate':'bad');if(v<0)shake=.6;addSquad(v)}}}}
     else if(e.k==='saw'){e.x=Math.sin(time*1.5+e.ph)*3.3;if(live)for(const u of[...units])if(Math.hypot(u.x-e.x,u.z-e.z)<e.r+.15){e.max??=Math.max(2,Math.ceil(units.length*.4));if((e.got=(e.got||0)+1)>e.max)break;loseUnit(u)}} // a saw can take 40% of the squad at most
     else if(e.k==='bomb'){e.t+=dt;if(e.t>=e.T){e.dead=true;if(e.zap&&boss&&!sim){const h=slkH(e.x>boss.x?-1:1);bolt(h,V(e.x,.05,0),.2,.34,.1,.3);bolt(h,V(e.x,.05,0),.1,.26,.16,.2);for(let i=0;i<5;i++)bolt(V(e.x,.08,0),V(e.x+rnd(-1.7,1.7),rnd(.05,.7),rnd(-1.5,1.5)),.06,.3,.22,0);puff(e.x,.5,0,1.7,[1.6,.9,4],{g:1,a:1,T:.22,gr:.4})}burst(e.x,.4,0,e.zap?0xa98bff:0xff8a3d,e.zap?14:22);shake=Math.max(shake,e.zap?.4:.6);snd(e.zap?'zap':'boom');if(live){let n=0,max=Math.ceil(units.length*e.d)+1;for(const u of[...units])if(n<max&&Math.hypot(u.x-e.x,u.z)<e.rr){n++;loseUnit(u)}}}}
+    else if(e.k==='life'){if(live&&units.some(u=>Math.hypot(u.x-e.x,u.z-e.z)<.95)){e.dead=true;if(S.lives<T.MAXLIFE){S.lives++;lastL++;save();pop('+1 life',e.x,2.4,-.5,'#ff9db4',1.6)}else{coins(10);pop('Lives full, +coins',e.x,2.4,-.5,'#ffd27a',1.2)}snd('shget');puff(e.x,1.1,0,1.3,[4.4,1,1.8],{g:1,a:1,T:.25,gr:.8})}}
     else if(e.k==='shield'){if(live&&units.some(u=>Math.hypot(u.x-e.x,u.z-e.z)<.95)){e.dead=true;if(S.sh<shCap()){S.sh++;save();pop('Shield '+S.sh+'/'+shCap(),e.x,2.4,-.5,'#9fe6ff',1.4);snd('shget');puff(e.x,1.1,0,1.3,[.6,2.6,4.4],{g:1,a:1,T:.25,gr:.8})}else pop('Shields full',e.x,2.4,-.5,'#c3d3e2',1.1)}}
     else if(live)for(const u of[...units])if(Math.hypot(u.x-e.x,u.z-e.z)<e.r+.12)loseUnit(u);
     if(e.z>9)e.dead=true}
   ents=ents.filter(e=>{if(e.dead)killMesh(e);return !e.dead});
   if(boss&&!boss.dead){boss.fl-=dt;if(boss.z<T.BOSS_HOLD)boss.z=Math.min(T.BOSS_HOLD,boss.z+(mv+2*dt));
-    if(live){boss.q=boss.q.filter(v=>v>0);boss.q=boss.q.map(v=>{v-=dt;if(v<=0)bomb(px);return v});boss.x+=clamp(Math.sin(time*.7)*2.4-boss.x,-1.6*dt,1.6*dt);if(boss.z>-22){boss.t-=dt;if(boss.t<=0){boss.t=Math.max(.75,2.3-S.level*.05-Math.max(0,tier()-3)*.09);bomb(px);if(boss.slick){boss.t*=T.SLICKREST(boss.sn);boss.t+=.5*(T.SLICKCHAIN(boss.sn)-1);for(let i=1;i<T.SLICKCHAIN(boss.sn);i++)boss.q.push(.5*i)}else if(S.level>3&&R()<.5)bomb(clamp(px+(R()<.5?-2.6:2.6),-3.6,3.6))}
+    if(live){boss.q=boss.q.filter(v=>v>0);boss.q=boss.q.map(v=>{v-=dt;if(v<=0)bomb(px,2);return v});boss.x+=clamp(Math.sin(time*.7)*2.4-boss.x,-1.6*dt,1.6*dt);if(boss.z>-22){boss.t-=dt;if(boss.t<=0){boss.t=Math.max(.75,2.3-S.level*.05-Math.max(0,tier()-3)*.09);const side=()=>bomb(clamp(px+(R()<.5?-2.6:2.6),-3.6,3.6),1);bomb(px);if(boss.slick){if(R()<T.SLICKSIDE(boss.sn))side();boss.t*=T.SLICKREST(boss.sn);boss.t+=.5*(T.SLICKCHAIN(boss.sn)-1);for(let i=1;i<T.SLICKCHAIN(boss.sn);i++)boss.q.push(.5*i)}else if(R()<T.BOSSSIDE(S.level))side()}
       boss.add-=dt;if(boss.add<=0){boss.add=5.5;swarm(boss.z-4,6+S.level,Math.max(1,eff()*.45/(6+S.level)))}}}}
   if(mode==='won'||mode==='lost'){endT-=dt;if(endT<=0&&!sim)finish()}}
 
@@ -688,6 +698,7 @@ function draw(dt){bridge();water.material.uniforms.t.value=time;let k=0;const ru
   for(const e of ents){e.m.position.set(e.x,0,e.z);const h=1+(e.hit>0?.07:0);
     if(e.k==='barrel'||e.k==='pod'){e.m.scale.setScalar(h);e.lab.set(Math.max(1,Math.ceil(e.hp)));if(e.k==='pod')e.m.getObjectByName('w').rotation.y=time*1.8}
     else if(e.k==='gate')e.lab.material.opacity=e.used?.3:1;
+    else if(e.k==='life'){e.m2.rotation.y=Math.sin(time*1.8)*.7;e.m2.position.y=1.15+Math.sin(time*3)*.12;e.m2.scale.setScalar(1+.07*Math.max(0,Math.sin(time*6)))}
     else if(e.k==='shield'){e.m2.rotation.y=time*2.2;e.m2.position.y=1.15+Math.sin(time*3)*.12}
     else if(e.k==='saw'){e.s.rotation.y=time*12;e.t.position.x=-e.x}
     else if(e.k==='bomb'){const q=e.t/e.T;e.b.scale.setScalar(e.rr*1.07*q+.01);if(e.zap&&mode==='play'&&R()<dt*(4+16*q)){const a=R()*6.28;bolt(V(e.x+Math.cos(a)*e.rr,.05,Math.sin(a)*e.rr),V(e.x+Math.cos(a+1.2)*e.rr,.05+R()*.5,Math.sin(a+1.2)*e.rr),.045,.16,.18,0)}e.c.position.set(e.sx*(1-q),Math.sin(q*Math.PI)*6+2.5*(1-q),e.sz*(1-q));e.c.rotation.x=time*8}}
@@ -740,7 +751,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ================= loop ================= */
 let last=0;function frame(n){requestAnimationFrame(frame);const raw=(n-last)/1000||0,dt=Math.min(.05,raw);last=n;if(mode!=='pause'){const k=dt>.026?2:1;for(let i=0;i<k;i++)step(dt/k)}draw(mode==='pause'?0:dt);hud();music();quality(raw)}
-const ready=()=>{squad=1+S.squad;sync();menu(S.level>1?'Level '+S.level:'LaneShooter','Slide with the mouse or a finger. Shoot barrels for soldiers, pods for guns, and bad gates until they turn good. Enemies that get past cost you men. Left click slows you down, then you sprint. Right click uses a blue shield and blocks everything for a moment. You can hold 5 at first, fewer as you go, and each new round takes one away. Three lives, plus one every 7 levels.','Play');requestAnimationFrame(frame)};
+const ready=()=>{squad=1+S.squad;sync();menu(S.level>1?'Level '+S.level:'LaneShooter','Slide with the mouse or a finger. Shoot barrels for soldiers, pods for guns, and bad gates until they turn good. Enemies that get past cost you men. Left click slows you down, then you sprint. Right click uses a blue shield and blocks everything for a moment. You can hold 5 at first, fewer as you go, and each new round takes one away. Three lives, plus one every 7 levels and a rare heart on the road. 5 at most.','Play');requestAnimationFrame(frame)};
 Promise.race([document.fonts.load('40px "Lilita One"'),new Promise(r=>setTimeout(r,1500))]).then(ready,ready);
 /* used only for balance testing from the console */
 window.laneTest={T,pace,get pc(){return[pcT,pcV,dist]},get au(){return{AC,OUT,snd,SND,music,vols}},fixQ(i=0){holdQ=true;setQ(i)},get q(){return{ql,qLock,sharp:sharp()}},feed(ms,n){for(let i=0;i<n;i++)quality(ms/1000)},get info(){return{tris:ren.info.render.triangles,soldier:SQ.map(q=>q.n0/3),foe:FOE.map(f=>(f.S.n0||0)/3),ql}},get s(){return{mode,squad,gun,row,dist,bots,ents,boss,px,S,plan,dps:dps()}},set tx(v){tx=clamp(v,-3,3)},step,start,set sim(v){sim=v},reset(){mode='menu'},set S(v){if('hold' in v)noFire=v.hold;const{hold,...q}=v;Object.assign(S,q)}};
