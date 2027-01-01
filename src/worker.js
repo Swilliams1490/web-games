@@ -14,29 +14,62 @@ const cleanName = (v) => {
 };
 // The owner's test name: the run shows while it is being played and is removed when it ends.
 const TEST = "swilltest";
+// Players: a name and a 6-digit code the game makes up. Only scrambled copies of codes, sign-in keys and addresses are kept.
+const TOKEN = /^[0-9a-f]{48}$/;
+const hash = async (v) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("laneshooter:" + v)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const newToken = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const newCode = () => {
+  let n;
+  do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294000000); // no bias
+  return String(n % 1000000).padStart(6, "0");
+};
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/scores") return json({ error: "not found" }, 404);
+    const scores = url.pathname === "/api/scores", player = url.pathname === "/api/player";
+    if (!scores && !player) return json({ error: "not found" }, 404);
     const board = env.SCORES.get(env.SCORES.idFromName("laneshooter"));
 
-    if (request.method === "GET") {
+    if (scores && request.method === "GET") {
       const run = url.searchParams.get("run") || "";
       return json(await board.top(RUN.test(run) ? run : ""));
     }
-    if (request.method === "POST") {
-      if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
-      const text = await request.text();
-      if (text.length > 300) return json({ error: "too big" }, 413);
-      let b;
-      try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
-      if (!b || typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
-      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, request.headers.get("cf-connecting-ip") || "", b.done === true, [0, 1, 2].includes(b.diff) ? b.diff : 1);
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
+    const text = await request.text();
+    if (text.length > 400) return json({ error: "too big" }, 413);
+    let b;
+    try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
+    if (!b || typeof b !== "object") return json({ error: "bad json" }, 400);
+    const ip = request.headers.get("cf-connecting-ip") || "";
+    const key = typeof b.token === "string" && TOKEN.test(b.token) ? await hash("token:" + b.token) : "";
+
+    if (scores) {
+      if (typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
+      const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key);
       return result ? json(result) : json({ error: "slow down" }, 429);
     }
-    return json({ error: "method" }, 405);
+
+    const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
+    if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
+    if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
+    const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
+    if (b.do === "new") {
+      if (name.length < 2 || name !== typed.replace(/\s+/g, " ") || id === TEST) return json({ error: "name" }, 400);
+      const code = newCode(), token = newToken();
+      const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best);
+      return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
+    }
+    if (b.do === "in") {
+      const code = typeof b.code === "string" ? b.code.replace(/\D/g, "") : "";
+      if (!id || code.length !== 6) return json({ error: "no match" }, 401);
+      const token = newToken();
+      const result = await board.signIn(id, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best);
+      return result.error ? json(result, result.error === "no match" ? 401 : 429) : json({ ...result, token });
+    }
+    return json({ error: "bad request" }, 400);
   },
 };
 
@@ -47,8 +80,16 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS runs (run TEXT PRIMARY KEY, level INTEGER NOT NULL, squad INTEGER NOT NULL, at INTEGER NOT NULL)");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "name")) this.sql.exec("ALTER TABLE runs ADD COLUMN name TEXT NOT NULL DEFAULT ''");
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "done")) this.sql.exec("ALTER TABLE runs ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
-    // 0 easy, 1 normal, 2 hard. Runs from before there was a choice are normal.
+    // 0 easy, 1 normal, 2 hard.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "diff")) this.sql.exec("ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1");
+    // Jan 1 2027: every difficulty moved up one (old normal is easy now). Runs moved with it once; `was` keeps where they came from.
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "was")) {
+      this.sql.exec("ALTER TABLE runs ADD COLUMN was INTEGER");
+      this.sql.exec("UPDATE runs SET was = diff, diff = max(0, diff - 1)");
+    }
+    this.sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 1, made INTEGER NOT NULL, seen INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS keys (token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
 
@@ -60,7 +101,51 @@ export class Scores extends DurableObject {
     return { ...boards[1], boards }; // top and me on their own are the normal list, for pages opened before the three lists
   }
 
-  add(run, level, squad, name, ip, done, diff) {
+  // Counts one try and says whether it is still within the limit for this hour (or other span).
+  allow(k, max, span = 3600000) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM tries WHERE until < ?", now);
+    this.sql.exec("INSERT INTO tries (k, n, until) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1", k, now + span);
+    return this.sql.exec("SELECT n FROM tries WHERE k = ?", k).one().n <= max;
+  }
+
+  keep(token, id) {
+    const now = Date.now();
+    this.sql.exec("INSERT INTO keys (token, player, at) VALUES (?, ?, ?)", token, id, now);
+    this.sql.exec("DELETE FROM keys WHERE player = ?1 AND token NOT IN (SELECT token FROM keys WHERE player = ?1 ORDER BY at DESC LIMIT 10)", id); // ten devices
+    this.sql.exec("UPDATE players SET seen = ? WHERE id = ?", now, id);
+  }
+
+  signUp(id, name, code, token, from, best) {
+    if (this.sql.exec("SELECT 1 FROM players WHERE id = ?", id).toArray().length) return this.allow("look:" + from, 60) ? { error: "taken" } : { error: "slow down" };
+    if (!this.allow("new:" + from, 20, 86400000)) return { error: "slow down" };
+    const now = Date.now();
+    this.sql.exec("INSERT INTO players (id, name, code, best, made, seen) VALUES (?, ?, ?, ?, ?, ?)", id, name, code, best, now, now);
+    this.keep(token, id);
+    return {};
+  }
+
+  signIn(id, code, token, from, best) {
+    // wrong codes are limited per name and per address, so 6 digits can't be guessed
+    const byName = "name:" + id, byIp = "in:" + from;
+    if (!this.allow(byIp, 20) || !this.allow(byName, 10)) return { error: "slow down" };
+    const p = this.sql.exec("SELECT name, code, best FROM players WHERE id = ?", id).toArray()[0];
+    if (!p || p.code !== code) return { error: "no match" };
+    this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", byName, byIp);
+    this.keep(token, id);
+    if (best > p.best) this.sql.exec("UPDATE players SET best = ? WHERE id = ?", best, id);
+    return { name: p.name, best: Math.max(best, p.best) };
+  }
+
+  who(token) {
+    return token ? this.sql.exec("SELECT p.name AS name, p.best AS best FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0] || null : null;
+  }
+
+  signOut(token) {
+    if (token) this.sql.exec("DELETE FROM keys WHERE token = ?", token);
+  }
+
+  add(run, level, squad, name, ip, done, diff, token) {
     const now = Date.now(), minute = Math.floor(now / 60000);
     if (this.minute !== minute) { this.minute = minute; this.hits.clear(); }
     const n = (this.hits.get(ip) || 0) + 1;
@@ -75,12 +160,16 @@ export class Scores extends DurableObject {
       "INSERT INTO runs (run, level, squad, at, diff) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(run) DO UPDATE SET level = max(level, ?2), squad = max(squad, ?3), at = CASE WHEN ?2 > level OR ?3 > squad THEN ?4 ELSE at END",
       run, level, squad, now, diff,
     );
-    if (name !== null) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
+    // a claimed name only goes on a run from someone signed in to it
+    const me = token ? this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player : "";
+    const taken = !!name && name.toLowerCase() !== me && this.sql.exec("SELECT 1 FROM players WHERE id = ?", name.toLowerCase()).toArray().length > 0;
+    if (name !== null && !taken) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
+    if (me) this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, me);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
     // finished test runs go now, ones left open go after a day
     this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
     this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
-    return this.top(run);
+    return taken ? { ...this.top(run), taken } : this.top(run);
   }
 }
