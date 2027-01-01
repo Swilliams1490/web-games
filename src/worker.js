@@ -25,6 +25,7 @@ const newCode = () => {
 };
 // What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, ad = the one free heart is gone.
 const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], used: [5000, 1], ad: [1, 0] };
+const RENAME = 2; // Boss Tokens a new name costs, same as T.RENAME in the game
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
   const t = {};
@@ -73,6 +74,15 @@ export default {
       const code = newCode(), token = newToken();
       const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best, cleanPerm(b.perm));
       return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
+    }
+    if (b.do === "ren") {
+      if (name.length < 2 || name !== typed.replace(/\s+/g, " ")) return json({ error: "name" }, 400);
+      const me = await board.who(key);
+      if (!me) return json({ error: "signed out" }, 401);
+      // the code is scrambled together with the name, so it has to be stored again. The browser sends the one it knows; if that is wrong or missing, the player gets a new one
+      const was = me.name.toLowerCase(), old = typeof b.code === "string" && /^\d{6}$/.test(b.code) ? b.code : "", fresh = newCode();
+      const result = await board.rename(key, name, from, await hash("code:" + was + ":" + old), await hash("code:" + id + ":" + old), await hash("code:" + id + ":" + fresh));
+      return result.error ? json(result, { taken: 409, tokens: 402, "signed out": 401, same: 400 }[result.error] || 429) : json({ name, code: result.kept ? old : fresh, perm: result.perm });
     }
     if (b.do === "in") {
       const code = typeof b.code === "string" ? b.code.replace(/\D/g, "") : "";
@@ -217,6 +227,29 @@ export class Scores extends DurableObject {
     return true;
   }
 
+  // A new name for 2 Boss Tokens. The account, its keys and its scores move to it in one go; OG runs stay as they are. The old name is free again.
+  rename(token, name, from, oldHash, keepHash, newHash) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player, to = name.toLowerCase();
+    if (!id) return { error: "signed out" };
+    if (!this.allow("look:" + from, 60)) return { error: "slow down" };
+    const p = this.sql.exec("SELECT name, code FROM players WHERE id = ?", id).one();
+    if (p.name === name) return { error: "same" };
+    if (to !== id && this.sql.exec("SELECT 1 FROM players WHERE id = ?", to).toArray().length) return { error: "taken" };
+    const o = this.perm(id);
+    let spent = 0;
+    for (const k in TREE) spent += (o.t[k] || 0) * TREE[k][1];
+    if (o.w - spent < RENAME) return { error: "tokens" };
+    const kept = p.code === oldHash;
+    o.t.used = (o.t.used || 0) + RENAME;
+    o.v++;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE players SET id = ?, name = ?, code = ?, rev = ?, tree = ? WHERE id = ?", to, name, kept ? keepHash : newHash, o.v, JSON.stringify(o.t), id);
+      this.sql.exec("UPDATE keys SET player = ? WHERE player = ?", to, id);
+      this.sql.exec("UPDATE runs SET player = ?, name = ? WHERE player = ?", to, name, id);
+    });
+    return { kept, perm: o };
+  }
+
   signOut(token) {
     if (token) this.sql.exec("DELETE FROM keys WHERE token = ?", token);
   }
@@ -236,7 +269,7 @@ export class Scores extends DurableObject {
     const find = () => this.sql.exec("SELECT level, squad, done, player FROM runs WHERE run = ?", run).toArray()[0];
     let old = find();
     // OG runs never change, move or get an owner. Someone who goes on with one after signing in gets a line of their own beside it.
-    if (old && !old.player) { run += "-" + who.id; old = find(); }
+    if (old && !old.player) { run = this.sql.exec("SELECT run FROM runs WHERE player = ? AND substr(run, 1, 25) = ?", who.id, run + "-").toArray()[0]?.run || run + "-" + who.id; old = find(); }
     if (old?.player && old.player !== who.id) return this.top(run);
     if (old?.done) return this.top(run); // the run is over: its score and name are locked
     if (level > (old ? old.level + 3 : 60)) return this.top(run);
