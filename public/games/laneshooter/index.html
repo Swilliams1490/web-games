@@ -136,7 +136,7 @@ const T={
   TREE:{gold:{max:5,cost:1},head:{max:4,cost:1},lv:{max:5,cost:1},div:{max:1,cost:3},plus:{max:5,cost:1},luck:{max:2,cost:1},tok:{max:5,cost:1},hit:{max:10,cost:1},shield:{max:1,cost:3},heart:{max:1,cost:3},arm:{max:1,cost:3},hag:{max:5,cost:1}},
   ADWAIT:15,        // seconds from opening the ad until the heart can be accepted
   ADAFTER:[24,19,14,999], // out of hearts past this level on Easy, Normal, Hard: an ad gives one more. Never in Hardcore. One heart, once per player
-  CONT:{from:54,cost:3,hearts:2}, // out of hearts from this level on: this many Boss Tokens found this run buy this many hearts. Not in Hardcore
+  CONT:{from:54,cost:3,hearts:2}, // out of hearts from this level on: this many Boss Tokens found this run buy this many hearts. Once per run, not in Hardcore
   TOKPAY:[1,1,1,2],  // how many Boss Tokens each drop is worth on Easy, Normal, Hard, Hardcore
   TOKMUL:[.5,1,1.3,2], // Boss Token chance on Easy, Normal, Hard, Hardcore, times this. The guaranteed ones stay the same
   TREEHAG:.03,      // Haggler: this much off every coin upgrade, per step
@@ -1025,7 +1025,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-01T10:56:32Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-01T11:02:57Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1076,13 +1076,13 @@ function fresh(at){if(!HEADS().includes(at))at=1;while(S.roll.length<19){let g=1
 function wipe(){setTimeout(tokShow);S.old={level:S.level,coins:S.coins,dmg:S.dmg,rate:S.rate,squad:S.squad,coin:S.coin,sh:S.sh,lives:S.lives};Object.assign(S,{dl:0,rid:'',rsq:0,rt:0,got:0,bt:0,cs:0,off:0,adt:0,lives:T.MAXLIFE,tags:0,ht:0,bs:0,bh:0,cl:0,gh:0,lp:0,sh:0,level:1,coins:0,dmg:0,rate:0,squad:0,coin:0,roll:[]});fresh(S.pick);save()}
 const adOk=()=>!HC()&&!TR('ad')&&S.level>T.ADAFTER[S.df]; // one free heart is there for this run
 let adTick=0;const adLeft=()=>Math.ceil((S.adt-Date.now())/1000); // S.adt: when the heart can be accepted, 0 until the ad was opened. Saved, so a reload doesn't open it again
-function adLook(){const on=S.off===2&&adOk(),n=adLeft(),b=$('adb');$('ad').hidden=!on||!!S.adt;b.hidden=!on||!S.adt;b.className='ad '+(n>0?'wait':'ready');b.disabled=n>0;const t=n>0?'Your heart in '+n:'Accept your heart';if(b.textContent!==t)b.textContent=t;if(on&&S.adt&&n>0){if(!adTick)adTick=setInterval(adLook,200)}else if(adTick){clearInterval(adTick);adTick=0;if(on)snd('gate')}}
+function adLook(){const on=S.off===2&&adOk(),n=adLeft(),b=$('adb');$('ad').hidden=!on||!!S.adt;b.hidden=!on||!S.adt;$('con').disabled=on&&n>0;b.className='ad '+(n>0?'wait':'ready');b.disabled=n>0;const t=n>0?'Your heart in '+n:'Accept your heart';if(b.textContent!==t)b.textContent=t;if(on&&S.adt&&n>0){if(!adTick)adTick=setInterval(adLook,200)}else if(adTick){clearInterval(adTick);adTick=0;if(on)snd('gate')}}
 const adStop=()=>{S.adt=0;clearInterval(adTick);adTick=0;vols()}; // the music is off from opening the ad until this
 $('ad').onclick=e=>{audio();if(S.off!==2||S.adt||!adOk())return e.preventDefault();S.adt=Date.now()+T.ADWAIT*1000;save();vols();setTimeout(adLook,60)}; // the link opens the video, then goes away
 $('adb').onclick=()=>{if(S.off!==2||!S.adt||adLeft()>0)return;audio();adStop();$('cont').hidden=true;S.off=0;S.tree={...S.tree,ad:1};S.pv++;S.lives=lastL=1;save();pushPerm();snd('tokrise');menu('Back in it','Thanks for watching. You have one heart, so make it count.','Try level '+S.level+' again');hud()};
 const boxUp=(h,p,no,yes)=>{menu('Squad wiped out','','');$('menu').hidden=true;$('coh').textContent=h;$('cop').textContent=p;$('con').textContent=no;$('coy').hidden=!yes;$('coy').textContent=yes;adLook();const e=$('cont');e.hidden=false;e.inert=true;setTimeout(()=>{e.inert=false;e.focus()},700)};
-const own=()=>S.bt-S.cs,canCont=()=>!HC()&&S.level>=T.CONT.from&&own()>=T.CONT.cost&&bank()>=T.CONT.cost; // own: tokens found this run and not spent on going on
-function offer(){const n=T.CONT.cost;boxUp('Keep this run going?',`You're out of hearts on level ${S.level}. Spend ${n} of the ${own()} Boss Tokens you found this run to get ${T.CONT.hearts} hearts and keep this run going?`,'End run',`Spend ${n} tokens`)}
+const own=()=>S.bt-S.cs,canCont=()=>!HC()&&!S.cs&&S.level>=T.CONT.from&&own()>=T.CONT.cost&&bank()>=T.CONT.cost; // own: tokens found this run and not spent on going on
+function offer(){const n=T.CONT.cost;boxUp('Keep this run going?',`You're out of hearts on level ${S.level}. Spend ${n} of the ${own()} Boss Tokens you found this run to get ${T.CONT.hearts} hearts and keep this run going? You can do this once per run.`,'End run',`Spend ${n} tokens`)}
 function lastChance(){S.off=2;save();boxUp('Game over',`You reached level ${S.level} and you're out of hearts. Nothing is gone until you play again.`,'Play again','')}
 function offered(yes){if($('cont').hidden)return;const was=S.off,L=S.level;$('cont').hidden=true;S.off=0;adStop();audio();if(was===2){scores(L,true);gameOver(L);menu('New run','Pick how you want to start, then go.','Play');squad=1+lvl('squad');units=[];sync();return hud()}if(yes&&canCont()){S.tree={...S.tree,used:TR('used')+T.CONT.cost};S.cs+=T.CONT.cost;S.pv++;S.lives=lastL=Math.min(maxLife(),T.CONT.hearts);save();pushPerm();tokShow();snd('tokrise');menu('Back in it',`You have ${S.lives} hearts and your run goes on. ${own()} Boss Token${own()===1?'':'s'} left from this run.`,'Try level '+L+' again')}else if(adOk())return lastChance();else{scores(L,true);gameOver(L)}hud()}
 function gameOver(L){const real=S.st===1||L>S.st,nb=real&&L>=S.best;if(real)S.best=Math.max(S.best,L);wipe();menu('Game over',`You reached level ${L}${nb?', your best yet':'. Your best is level '+S.best}. Coins, upgrades, Dog Tags and everything you bought are gone, and it's back to level ${S.level}.${bank()?` You keep your ${bank()} Boss Token${bank()>1?'s':''}.`:''}`,'Start over')}
