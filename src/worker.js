@@ -59,7 +59,7 @@ export default {
     if (scores) {
       if (typeof b.run !== "string" || !RUN.test(b.run) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
       const result = await board.add(b.run, b.level, b.squad, typeof b.name === "string" ? cleanName(b.name.slice(0, 60)) : null, ip, b.done === true, [0, 1, 2, 3].includes(b.diff) ? (b.v === 2 ? b.diff : Math.max(0, b.diff - 1)) : 0, key, whole(b.secs, 360000) ? b.secs : null, b.perks);
-      return result ? json(result) : json({ error: "slow down" }, 429);
+      return !result ? json({ error: "slow down" }, 429) : json(result, result.error ? 401 : 200);
     }
 
     const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
@@ -69,7 +69,7 @@ export default {
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
-      if (name.length < 2 || name !== typed.replace(/\s+/g, " ") || id === TEST) return json({ error: "name" }, 400);
+      if (name.length < 2 || name !== typed.replace(/\s+/g, " ") || !id) return json({ error: "name" }, 400);
       const code = newCode(), token = newToken();
       const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best, cleanPerm(b.perm));
       return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
@@ -108,6 +108,12 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
     for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"]])
       if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
+    // whose run it is: set only when the run was sent by someone signed in, never from the name. Empty = a guest's, or from before accounts.
+    // Once: runs under a claimed name sent after it was claimed needed that sign-in, so they can be linked. Older ones stay unlinked.
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "player")) {
+      this.sql.exec("ALTER TABLE runs ADD COLUMN player TEXT NOT NULL DEFAULT ''");
+      this.sql.exec("UPDATE runs SET player = lower(name) WHERE EXISTS (SELECT 1 FROM players p WHERE p.id = lower(runs.name) AND runs.at >= p.made)");
+    }
     this.on = new Map(); // in memory only: games open right now, by a random id, and when each last checked in
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
@@ -187,12 +193,12 @@ export class Scores extends DurableObject {
     return { perm: this.perm(id) };
   }
 
-  // The player asked to be deleted: the account, its keys on every device, and every run under its name.
+  // The player asked to be deleted: the account, its keys on every device, and every run made while signed in to it. Never by name: a name can have been on someone else's runs first.
   remove(token, run) {
     const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
     if (!id) return false;
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec("DELETE FROM runs WHERE lower(name) = ? OR run = ?", id, run);
+      this.sql.exec("DELETE FROM runs WHERE player = ?1 OR (run = ?2 AND player = '')", id, run);
       this.sql.exec("DELETE FROM keys WHERE player = ?", id);
       this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", "name:" + id, "save:" + id);
       this.sql.exec("DELETE FROM players WHERE id = ?", id);
@@ -211,8 +217,13 @@ export class Scores extends DurableObject {
     this.hits.set(ip, n);
     if (n > 20) return null;
 
+    // no guests: a score has to come from a signed-in player, goes under that player's name, and stays theirs
+    const who = token ? this.sql.exec("SELECT p.id AS id, p.name AS name, p.tree AS tree FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0] : null;
+    if (!who) return { error: "signed out" };
+
     // A run climbs a level at a time, so a big jump is not real play. The first report can be higher: older saves join mid-run.
-    const old = this.sql.exec("SELECT level, squad, done FROM runs WHERE run = ?", run).toArray()[0];
+    const old = this.sql.exec("SELECT level, squad, done, player FROM runs WHERE run = ?", run).toArray()[0];
+    if (old?.player && old.player !== who.id) return this.top(run);
     if (old?.done) return this.top(run); // the run is over: its score and name are locked
     if (level > (old ? old.level + 3 : 60)) return this.top(run);
     this.sql.exec(
@@ -221,18 +232,15 @@ export class Scores extends DurableObject {
     );
     if (secs) this.sql.exec("UPDATE runs SET secs = max(coalesce(secs, 0), ?) WHERE run = ?", secs, run);
     // pages from before the two lists don't say: go by what the player owns
-    const owns = () => { const t = token && this.sql.exec("SELECT p.tree AS tree FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0]?.tree; return !!t && Object.keys(JSON.parse(t)).some((k) => k !== "used" && k !== "ad"); };
+    const owns = () => Object.keys(JSON.parse(who.tree)).some((k) => k !== "used" && k !== "ad");
     if (perks === true || (perks === undefined && owns())) this.sql.exec("UPDATE runs SET perk = 1 WHERE run = ?", run);
-    // a claimed name only goes on a run from someone signed in to it
-    const me = token ? this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player : "";
-    const taken = !!name && name.toLowerCase() !== me && this.sql.exec("SELECT 1 FROM players WHERE id = ?", name.toLowerCase()).toArray().length > 0;
-    if (name !== null && !taken) this.sql.exec("UPDATE runs SET name = ? WHERE run = ?", name, run);
-    if (me) this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, me);
+    this.sql.exec("UPDATE runs SET name = ?, player = ? WHERE run = ?", who.name, who.id, run);
+    this.sql.exec("UPDATE players SET best = max(best, ?), seen = ? WHERE id = ?", level, now, who.id);
     if (done) this.sql.exec("UPDATE runs SET done = 1 WHERE run = ?", run);
     // finished test runs go now, ones left open go after a day
     this.sql.exec("DELETE FROM runs WHERE lower(name) = ?1 AND (done = 1 OR at < ?2)", TEST, now - 86400000);
     // keep the table small
     this.sql.exec("DELETE FROM runs WHERE at < ?1 AND run NOT IN (SELECT run FROM (SELECT run, row_number() OVER (PARTITION BY diff, perk ORDER BY level DESC, squad DESC, at ASC) AS n FROM runs) WHERE n <= 100)", now - 3 * 86400000);
-    return taken ? { ...this.top(run), taken } : this.top(run);
+    return this.top(run);
   }
 }
