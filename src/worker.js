@@ -48,7 +48,7 @@ export class Scores extends DurableObject {
   }
 
   top(run) {
-    const rows = this.sql.exec("SELECT run, level, squad, name FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 3").toArray();
+    const rows = this.sql.exec("SELECT run, level, squad, name FROM runs ORDER BY level DESC, squad DESC, at ASC LIMIT 5").toArray();
     return { top: rows.map(({ level, squad, name }) => ({ level, squad, name })), me: run ? rows.findIndex((r) => r.run === run) : -1 };
   }
 
