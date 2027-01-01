@@ -37,8 +37,8 @@ const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const scores = url.pathname === "/api/scores", player = url.pathname === "/api/player";
-    if (!scores && !player) return json({ error: "not found" }, 404);
+    const scores = url.pathname === "/api/scores", player = url.pathname === "/api/player", active = url.pathname === "/api/active";
+    if (!scores && !player && !active) return json({ error: "not found" }, 404);
     const board = env.SCORES.get(env.SCORES.idFromName("laneshooter"));
 
     if (scores && request.method === "GET") {
@@ -53,6 +53,7 @@ export default {
     try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
     if (!b || typeof b !== "object") return json({ error: "bad json" }, 400);
     const ip = request.headers.get("cf-connecting-ip") || "";
+    if (active) return typeof b.id === "string" && RUN.test(b.id) ? json({ n: await board.active(b.id, ip, b.off === true) }) : json({ error: "bad id" }, 400);
     const key = typeof b.token === "string" && TOKEN.test(b.token) ? await hash("token:" + b.token) : "";
 
     if (scores) {
@@ -64,6 +65,7 @@ export default {
     const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
     if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
+    if (b.do === "del") return (await board.remove(key, typeof b.run === "string" && RUN.test(b.run) ? b.run : "")) ? json({ ok: true }) : json({ error: "signed out" }, 401);
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
@@ -106,7 +108,17 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
     for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"]])
       if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
+    this.on = new Map(); // in memory only: games open right now, by a random id, and when each last checked in
     this.hits = new Map(); // in memory only: posts per address in the current minute
+  }
+
+  // Counts the games that checked in within the last 75 seconds. 10 per address at most, so one person can't run the number up.
+  active(id, ip, off) {
+    const now = Date.now();
+    for (const [k, v] of this.on) if (now - v.at > 75000) this.on.delete(k);
+    if (off) this.on.delete(id);
+    else if (this.on.has(id) || (this.on.size < 1000 && [...this.on.values()].filter((v) => v.ip === ip).length < 10)) this.on.set(id, { at: now, ip });
+    return this.on.size;
   }
 
   top(run) {
@@ -173,6 +185,19 @@ export class Scores extends DurableObject {
     if (o.t.ad) n.t.ad = 1;
     if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), id);
     return { perm: this.perm(id) };
+  }
+
+  // The player asked to be deleted: the account, its keys on every device, and every run under its name.
+  remove(token, run) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
+    if (!id) return false;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM runs WHERE lower(name) = ? OR run = ?", id, run);
+      this.sql.exec("DELETE FROM keys WHERE player = ?", id);
+      this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", "name:" + id, "save:" + id);
+      this.sql.exec("DELETE FROM players WHERE id = ?", id);
+    });
+    return true;
   }
 
   signOut(token) {
