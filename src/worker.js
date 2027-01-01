@@ -23,6 +23,15 @@ const newCode = () => {
   do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294000000); // no bias
   return String(n % 1000000).padStart(6, "0");
 };
+// What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game.
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3] };
+const cleanPerm = (p) => {
+  if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
+  const t = {};
+  let spent = 0;
+  for (const k in TREE) { const n = p.t[k] || 0; if (!Number.isInteger(n) || n < 0 || n > TREE[k][0]) return null; if (n) t[k] = n; spent += n * TREE[k][1]; }
+  return spent <= p.w ? { w: p.w, v: p.v, t } : null;
+};
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
 export default {
@@ -39,7 +48,7 @@ export default {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
     const text = await request.text();
-    if (text.length > 400) return json({ error: "too big" }, 413);
+    if (text.length > 700) return json({ error: "too big" }, 413);
     let b;
     try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
     if (!b || typeof b !== "object") return json({ error: "bad json" }, 400);
@@ -54,12 +63,13 @@ export default {
 
     const from = await hash("ip:" + ip), best = whole(b.best, 500) ? b.best : 1;
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
+    if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
       if (name.length < 2 || name !== typed.replace(/\s+/g, " ") || id === TEST) return json({ error: "name" }, 400);
       const code = newCode(), token = newToken();
-      const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best);
+      const result = await board.signUp(id, name, await hash("code:" + id + ":" + code), await hash("token:" + token), from, best, cleanPerm(b.perm));
       return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
     }
     if (b.do === "in") {
@@ -90,6 +100,8 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 1, made INTEGER NOT NULL, seen INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS keys (token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
+    for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"]])
+      if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
     this.hits = new Map(); // in memory only: posts per address in the current minute
   }
 
@@ -116,11 +128,12 @@ export class Scores extends DurableObject {
     this.sql.exec("UPDATE players SET seen = ? WHERE id = ?", now, id);
   }
 
-  signUp(id, name, code, token, from, best) {
+  signUp(id, name, code, token, from, best, perm) {
     if (this.sql.exec("SELECT 1 FROM players WHERE id = ?", id).toArray().length) return this.allow("look:" + from, 60) ? { error: "taken" } : { error: "slow down" };
     if (!this.allow("new:" + from, 20, 86400000)) return { error: "slow down" };
     const now = Date.now();
     this.sql.exec("INSERT INTO players (id, name, code, best, made, seen) VALUES (?, ?, ?, ?, ?, ?)", id, name, code, best, now, now);
+    if (perm && perm.w <= 60) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", perm.w, perm.v, JSON.stringify(perm.t), id);
     this.keep(token, id);
     return {};
   }
@@ -134,11 +147,27 @@ export class Scores extends DurableObject {
     this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", byName, byIp);
     this.keep(token, id);
     if (best > p.best) this.sql.exec("UPDATE players SET best = ? WHERE id = ?", best, id);
-    return { name: p.name, best: Math.max(best, p.best) };
+    return { name: p.name, best: Math.max(best, p.best), perm: this.perm(id) };
+  }
+
+  perm(id) {
+    const p = this.sql.exec("SELECT won, rev, tree FROM players WHERE id = ?", id).one();
+    return { w: p.won, v: p.rev, t: JSON.parse(p.tree) };
   }
 
   who(token) {
-    return token ? this.sql.exec("SELECT p.name AS name, p.best AS best FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0] || null : null;
+    const p = token && this.sql.exec("SELECT p.id AS id, p.name AS name, p.best AS best FROM keys k JOIN players p ON p.id = k.player WHERE k.token = ?", token).toArray()[0];
+    return p ? { name: p.name, best: p.best, perm: this.perm(p.id) } : null;
+  }
+
+  // The copy with more tokens found wins, then the one changed last, so an old browser can't undo newer progress.
+  saveFor(token, n) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
+    if (!id) return null;
+    if (!this.allow("save:" + id, 200)) return { error: "slow down" };
+    const o = this.perm(id);
+    if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), id);
+    return { perm: this.perm(id) };
   }
 
   signOut(token) {
