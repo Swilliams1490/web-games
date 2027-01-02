@@ -174,7 +174,7 @@ const T={
   BANK:L=>L<=10&&S.df===3?.6:L<=5?.4:L<=10?.5:L<20?.75:.9, // (Hardcore: 60% up to level 10) share of the unspent coins you earned that goes to the gold bank when a run ends, by the level it ended on
   /* boss relic. cost: gold. coins, lives, shields, tags: what the stage starts with (tags: from, to). cap: most hearts and shields it can hold. level: how far along the stage plays. It runs on Hardcore numbers, then
      hp: the boss's health, pace: how often he attacks, both times this. tok: a win pays 3 Boss Tokens, and has these percent chances of a 4th and a 5th. Lucky adds to both. Too Easy left on adds a token for every teStep it makes the game harder, and the rest of a step is the chance of one more. A loss leaves 1 of the 4 pieces */
-  RELIC:{cost:10000,coins:10000,level:15,lives:3,shields:3,cap:5,tags:[5,8],hp:2,pace:1.25,tok:[50,30],teStep:.2},
+  RELIC:{cost:12000,coins:10000,level:15,lives:3,shields:3,cap:5,tags:[5,8],hp:2,pace:1.25,tok:[50,30],teStep:.2},
   REFUND:500,   // gold to refund one perk point, for every Boss Token it cost. The tokens come back
   TOOEASY:.05,  // Too Easy, Hardcore only: each point adds this much to the difficulty floor
   ADWAIT:15,        // seconds from opening the ad until the heart can be accepted
@@ -193,7 +193,7 @@ const T={
   GUNROLL:[0,70,20,7,2,1],   // pod odds in percent: SMG, Rifle, Shotgun, Minigun, Rockets. Each clover is one more roll, best one wins
   /* surprise levels. odds: chance a level from `from` on is one, never two in a row, never on a relic. Blackout: coins times this. Rush: guards times this, and coins in each gold barrel by level. Stampede: how many run at you by level, how fast, and how much of your firepower they take */
   SURPRISE:{from:3,odds:1/6,dark:1.5,guards:1.35,barrel:L=>8+L,herd:L=>Math.min(105,24+L*3.2),waves:[[.5,.6],[.69,.8],[.88,1]],per:4,run:5.5,tough:L=>.8+Math.min(L,25)*.14,cow:1.7},
-  GOLDX:[0,0,.7,.3], GOLDMAX:9, // gold gates: chance of x2 and x3, and the most they can add up to on one level. Every coin you earn is worth that much for the rest of the level, and they multiply each other: x2 then x3 is x6
+  GOLDMAX:4, // gold gates are x2, and this is the most they can add up to on one level. Every coin you earn is worth that much for the rest of the level, and they multiply each other: two of them make x4
   GOLDBAR:.10, GOLDBARX:.25, // chance a barrel is gold and holds double; with Gold Hoops
   PENNYX:2,                  // Lucky Penny: hearts show up this much more often
   SHIELDMAX:3,      // shield slots, on every level
@@ -1166,7 +1166,7 @@ function loseUnit(u){if(shT>0){if(domeHit<.3)snd('block');domeHit=1;return}burst
 /* an enemy got past alive: costs one squad member. A brute costs one per T.BRUTE health he has left */
 function leak(b){if(shT>0)return blocked(b.x,2);const n=b.elite?Math.max(1,Math.ceil(b.hp/T.BRUTE/T.ELITE)):1;for(const u of units.slice(-Math.min(n,14))){burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1)}pop('−'+n,b.x,1.8,3,'#ff8b98',b.elite?2:1.3);snd(b.elite?'boom':'bad');if(b.elite)shake=Math.max(shake,.8);addSquad(-n)}
 const _c=new THREE.Color();function burst(x,y,z,col,n){if(sim)return;_c.set(col);const q=Math.min(3,1+n/12|0);for(let i=0;i<q;i++)puff(x+rnd(-.2,.2),y+rnd(-.1,.4),z+rnd(-.2,.2),.45+n*.018,[_c.r*.35+.09,_c.g*.35+.075,_c.b*.35+.075],{a:.55,T:rnd(.5,.95)});if(n>=16)puff(x,y+.3,z,1.6,[5,2.2,.7],{g:1,a:1,T:.18,gr:.6});for(let i=0;i<n;i++){if(bits.length>=500)bits.shift();bits.push({x,y,z,vx:rnd(-3.4,3.4),vy:rnd(1.5,6),vz:rnd(-5,1.5),t:rnd(.4,.9),c:col,s:rnd(.4,1.2)})}}
-let gateX=1;const goldX=()=>S.rr?1:gateX,rollGold=()=>{let q=R(),n=2;while(n<3&&(q-=T.GOLDX[n])>=0)n++;return n};
+let gateX=1;const goldX=()=>S.rr?1:gateX;
 function coins(n){earned+=goldX()*n*1.15**lvl('coin')*(1+T.PRES.coins*starOn())*(S.ev===1?T.SURPRISE.dark:1)}
 
 /* ---- things on the road ---- */
@@ -1262,7 +1262,7 @@ const plusUp=()=>1+T.TREEPLUS*TR('plus'),luck=()=>T.TREELUCK*TR('luck'); // luck
 function spawnRow(k){const e=eff(),L=S.level,z=ZS,side=R()<.5?-1:1;
   if(k==='barrel'){const men=Math.max(2,Math.round(2+squad*.14+L*.2)),two=row>0&&R()<.5;barrel(side*3,z,Math.ceil(e*rnd(.8,1.15)),men);
     if(two)barrel(-side*3,z,Math.ceil(e*rnd(1.7,2.3)),Math.round(men*1.6));else if(row>0)swarm(z-6,3+L,Math.max(1,e*.05))}
-  else if(k==='pod'){if(gun>0&&R()<T.PODBAD)pod(side*3,z,Math.ceil(e*rnd(1.1,1.4)),gun-1,true);else if(gun<GUNS.length-1)pod(side*3,z,Math.ceil(e*rnd(1.1,1.4)),rollGun());else gate(side*2.3,z,4.3,'rate',rollGold());
+  else if(k==='pod'){if(gun>0&&R()<T.PODBAD)pod(side*3,z,Math.ceil(e*rnd(1.1,1.4)),gun-1,true);else if(gun<GUNS.length-1)pod(side*3,z,Math.ceil(e*rnd(1.1,1.4)),rollGun());else gate(side*2.3,z,4.3,'rate',2);
     barrel(-side*3,z,Math.ceil(e*rnd(1.2,1.6)),Math.round(3+squad*.15))}
   else if(k==='gate'){const good=Math.round(2+squad*.22+L*.2),per=Math.max(.5,e*1.6/(squad*.5+5)),q=R(),hard=row>2&&R()<Math.min(.8,.34+L*.06);
     /* deep: starts far below zero. Pour fire in and it climbs past zero to a big payout */
@@ -1272,9 +1272,9 @@ function spawnRow(k){const e=eff(),L=S.level,z=ZS,side=R()<.5?-1:1;
       if(q<.36){deep(side*2.3);div(-side*2.3,Math.max(1,st))}
       else if(q<.6){div(side*2.3,st);gate(-side*2.3,z,4.3,'add',-Math.round(2+squad*.35),per)}
       else if(q<.82){deep(side*2.3);gate(-side*2.3,z,4.3,'add',-Math.round(1+squad*.3),per*1.3)}
-      else{div(side*2.3,st);gate(-side*2.3,z,4.3,'rate',rollGold())}}
+      else{div(side*2.3,st);gate(-side*2.3,z,4.3,'rate',2)}}
     else if(mults<1&&row>5&&q<.47){mults++;const x3=R()<T.TRIPLE;gate(side*3,z,2.8,'mul',x3?3:2,0,x3||L>=2?1:0);deep(-side*2.3).x+=0}
-    else if(q<.6){gate(side*2.3,z,4.3,'rate',rollGold(),0);gate(-side*2.3,z,4.3,'add',good,per)}
+    else if(q<.6){gate(side*2.3,z,4.3,'rate',2,0);gate(-side*2.3,z,4.3,'add',good,per)}
     else{gate(side*2.3,z,4.3,'add',-Math.round(2+squad*.4),per*.75);gate(-side*2.3,z,4.3,'add',R()<.4?good:-Math.round(squad*.2),per)}}
   else if(k==='herd')herd(z);
   else if(k==='swarm'){if(S.ev===2)barrel(side*3,z-4,Math.ceil(e*rnd(.7,1)),Math.max(2,Math.round(2+squad*.08+L*.15)));const B=e*(.75+.5*row/plan.length+Math.min(1,(L-1)/20)*(.1+.6*row/plan.length)),n=Math.max(4,Math.round(Math.min(68+tier()*5,9+L*2+row*1.6,B)));swarm(z,n,Math.max(1,B/n),1+Math.min(L,20)*.02+tier()*.012)}
@@ -1336,7 +1336,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T00:26:45Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T00:40:13Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1580,7 +1580,7 @@ let achQ=[],achT=0;const give=id=>{S.ach.a[id]=1;const t=ACHS[id][4]||0;if(t){S.
 function achNext(){const id=achQ.shift(),e=$('achb');if(!id){achT=0;e.className='';return}const q=ACHS[id];e.innerHTML=medal(id,52)+`<span><small>Achievement</small><b>${q[1]}</b><i>${q[2]}${q[4]?'. +'+q[4]+' Boss Token':''}</i>${rare(id)?`<small>${rare(id)} ${rare(id).startsWith('1%')?'has':'have'} it</small>`:''}</span>`;e.className=mode==='play'?'on pl':'on';snd('tokrise');achT=setTimeout(()=>{e.className='';achT=setTimeout(achNext,350)},3800)}
 /* the patch notes, newest first. A new date at the top brings the dot back on the button */
 const NEWS=[['January 1, 2027, gold gate update',[
-  ['Gates',['Fire rate gates are gone. Gold gates took their place: 2 or 3 times the gold for the rest of the level, and they stack up to 9.']],
+  ['Gates',['Fire rate gates are gone. Gold gates took their place: 2 times the gold for the rest of the level, and they stack up to 4.']],
   ['Leaderboard',['Rank numbers are back.']]]],
 ['January 1, 2027, boss 14 update',[
   ['New boss',["Googly Eyed Master of Smash: he smashes. That's it. That's the boss.",'There are 14 bosses now, and then they loop.']],
