@@ -36,12 +36,13 @@ const cleanPerm = (p) => {
   return spent <= p.w ? { w: p.w, v: p.v, t, g, r } : null;
 };
 // Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. x and y = the same for relic fights. The badge is the one shown next to the name.
-const ACH = new Set("slick all l26 l50 n10 h10 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad".split(" "));
+const ACH = new Set("slick all l26 l50 n10 h10 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad hoard million".split(" "));
 const cleanAch = (h) => {
   const o = { a: {}, k: {}, d: {}, x: {}, y: {} };
   if (!h || typeof h !== "object") return o;
   for (const id of ACH) if (h.a?.[id]) o.a[id] = 1;
   for (const c of ["k", "d", "x", "y"]) for (let i = 1; i <= 30; i++) { const n = h[c]?.[i]; if (Number.isInteger(n) && n > 0) o[c][i] = Math.min(n, 99999); }
+  if (Number.isInteger(h.g) && h.g > 0) o.g = Math.min(h.g, 1e9); // all the gold ever banked, spent or not
   return o;
 };
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
@@ -281,8 +282,9 @@ export class Scores extends DurableObject {
     if (o.t.ad) n.t.ad = 1;
     if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ?, relic = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), n.g ?? o.g, n.r ?? o.r, id);
     const h = { a: { ...o.h.a, ...ach.a }, k: { ...o.h.k }, d: { ...o.h.d }, x: { ...o.h.x }, y: { ...o.h.y } };
+    if (ach.g || o.h.g) h.g = Math.max(ach.g || 0, o.h.g || 0);
     for (const c of ["k", "d", "x", "y"]) for (const i in ach[c]) h[c][i] = Math.max(h[c][i] || 0, ach[c][i]);
-    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d, x: o.h.x, y: o.h.y })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
+    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d, x: o.h.x, y: o.h.y, ...(o.h.g ? { g: o.h.g } : {}) })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
     if (badge !== null && (badge === "" || h.a[badge])) this.sql.exec("UPDATE players SET badge = ? WHERE id = ?", badge, id);
     return { perm: this.perm(id) };
   }
