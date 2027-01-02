@@ -78,6 +78,11 @@ export default {
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
     if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm, cleanAch(b.perm.h), typeof b.badge === "string" ? b.badge : null); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
     if (b.do === "del") return (await board.remove(key)) ? json({ ok: true }) : json({ error: "signed out" }, 401);
+    if (b.do === "drop") {
+      if (!whole(b.n, 1e12)) return json({ error: "bad request" }, 400);
+      const d = await board.drop(key, b.n, typeof b.run === "string" && RUN.test(b.run) ? b.run : "");
+      return json(d, d.error ? (d.error === "locked" ? 409 : 401) : 200);
+    }
     if (b.do === "out") { await board.signOut(key); return json({ ok: true }); }
     const typed = typeof b.name === "string" ? b.name.normalize("NFKC").trim() : "", name = cleanName(typed.slice(0, 60)), id = name.toLowerCase();
     if (b.do === "new") {
@@ -119,6 +124,8 @@ export class Scores extends DurableObject {
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "secs")) this.sql.exec("ALTER TABLE runs ADD COLUMN secs INTEGER");
     // 1 when the run had perks on or bought hearts with tokens. Those have their own lists
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "perk")) this.sql.exec("ALTER TABLE runs ADD COLUMN perk INTEGER NOT NULL DEFAULT 0");
+    // 1 when the player took this run off the lists. The run itself is kept
+    if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "gone")) this.sql.exec("ALTER TABLE runs ADD COLUMN gone INTEGER NOT NULL DEFAULT 0");
     // Jan 1 2027: every difficulty moved up one (old normal is easy now). Runs moved with it once; `was` keeps where they came from.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "was")) {
       this.sql.exec("ALTER TABLE runs ADD COLUMN was INTEGER");
@@ -176,7 +183,7 @@ export class Scores extends DurableObject {
 
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT r.run, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
+      const rows = this.sql.exec("SELECT r.run, r.rowid AS n, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.gone = 0 AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
       return { top: rows.map(({ run: _, ...q }) => q), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
@@ -315,6 +322,19 @@ export class Scores extends DurableObject {
       this.sql.exec("UPDATE runs SET player = ?, name = ? WHERE player = ?", to, name, id);
     });
     return { kept, perm: o };
+  }
+
+  // Takes one of the player's own runs off the lists. The first three places of every list are locked. OG runs have no player, so they can't be reached.
+  drop(token, n, run) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
+    if (!id) return { error: "signed out" };
+    const q = this.sql.exec("SELECT level, squad, at, diff, perk FROM runs WHERE rowid = ? AND player = ? AND gone = 0", n, id).toArray()[0];
+    if (q) {
+      const above = this.sql.exec("SELECT count(*) AS n FROM runs WHERE player <> '' AND gone = 0 AND diff = ?1 AND perk = ?2 AND (level > ?3 OR (level = ?3 AND (squad > ?4 OR (squad = ?4 AND at < ?5))))", q.diff, q.perk, q.level, q.squad, q.at).one().n;
+      if (above < 3) return { error: "locked" };
+      this.sql.exec("UPDATE runs SET gone = 1 WHERE rowid = ? AND player = ?", n, id);
+    }
+    return this.top(run);
   }
 
   signOut(token) {
