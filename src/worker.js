@@ -24,8 +24,8 @@ const newCode = () => {
   return String(n % 1000000).padStart(6, "0");
 };
 // What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, on relic rerolls and on perks traded in for prestige, star = prestige stars, ad = the one free heart is gone.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], ride: [1, 5], chain: [1, 6], last: [1, 7], used: [5000, 1], ad: [1, 0], star: [99, 0] };
-const RENAME = 2; // Boss Tokens a new name costs, same as T.RENAME in the game
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], ride: [1, 5], chain: [1, 6], last: [1, 7], keep: [1, 8], hunt: [1, 10], sgate: [1, 12], bank: [5, 3], used: [5000, 1], ad: [1, 0], star: [99, 0] };
+const RENAME = 20000; // gold a new name costs, same as T.RENAME in the game
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
   const t = {};
@@ -108,13 +108,14 @@ export default {
       return result.error ? json(result, result.error === "taken" ? 409 : 429) : json({ name, code, token, best });
     }
     if (b.do === "ren") {
+      if (b.pay !== "gold") return json({ error: "old page" }, 400); // a page from when it cost Boss Tokens would show the wrong price
       if (name.length < 2 || name !== typed.replace(/\s+/g, " ")) return json({ error: "name" }, 400);
       const me = await board.who(key);
       if (!me) return json({ error: "signed out" }, 401);
       // the code is scrambled together with the name, so it has to be stored again. The browser sends the one it knows; if that is wrong or missing, the player gets a new one
       const was = me.name.toLowerCase(), old = typeof b.code === "string" && /^\d{6}$/.test(b.code) ? b.code : "", fresh = newCode();
       const result = await board.rename(key, name, from, await hash("code:" + was + ":" + old), await hash("code:" + id + ":" + old), await hash("code:" + id + ":" + fresh));
-      return result.error ? json(result, { taken: 409, tokens: 402, "signed out": 401, same: 400 }[result.error] || 429) : json({ name, code: result.kept ? old : fresh, perm: result.perm });
+      return result.error ? json(result, { taken: 409, gold: 402, "signed out": 401, same: 400 }[result.error] || 429) : json({ name, code: result.kept ? old : fresh, perm: result.perm });
     }
     if (b.do === "in") {
       const code = typeof b.code === "string" ? b.code.replace(/\D/g, "") : "";
@@ -324,7 +325,7 @@ export class Scores extends DurableObject {
     return true;
   }
 
-  // A new name for 2 Boss Tokens. The account, its keys and its scores move to it in one go; OG runs stay as they are. The old name is free again.
+  // A new name, paid in gold. The account, its keys and its scores move to it in one go; OG runs stay as they are. The old name is free again.
   rename(token, name, from, oldHash, keepHash, newHash) {
     const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player, to = name.toLowerCase();
     if (!id) return { error: "signed out" };
@@ -333,14 +334,12 @@ export class Scores extends DurableObject {
     if (p.name === name) return { error: "same" };
     if (to !== id && this.sql.exec("SELECT 1 FROM players WHERE id = ?", to).toArray().length) return { error: "taken" };
     const o = this.perm(id);
-    let spent = 0;
-    for (const k in TREE) spent += (o.t[k] || 0) * TREE[k][1];
-    if (o.w - spent < RENAME) return { error: "tokens" };
+    if ((o.g || 0) < RENAME) return { error: "gold" };
     const kept = p.code === oldHash;
-    o.t.used = (o.t.used || 0) + RENAME;
+    o.g -= RENAME;
     o.v++;
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec("UPDATE players SET id = ?, name = ?, code = ?, rev = ?, tree = ? WHERE id = ?", to, name, kept ? keepHash : newHash, o.v, JSON.stringify(o.t), id);
+      this.sql.exec("UPDATE players SET id = ?, name = ?, code = ?, rev = ?, gold = ? WHERE id = ?", to, name, kept ? keepHash : newHash, o.v, o.g, id);
       this.sql.exec("UPDATE keys SET player = ? WHERE player = ?", to, id);
       this.sql.exec("UPDATE runs SET player = ?, name = ? WHERE player = ?", to, name, id);
       this.sql.exec("UPDATE daily SET player = ? WHERE player = ?", to, id);
