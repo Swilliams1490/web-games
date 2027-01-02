@@ -215,7 +215,7 @@ const T={
   BOSSES:{1:[[0.94,0.86,0.76],1],2:[[1.05,1.04,0.79],1],3:[[1.02,1.06,0.76],1.035],4:[[0.95,0.86,0.78],1],5:[[1.00,0.95,0.81],0.92],6:[[0.98,1.27,1.37],1],7:[[1.10,1.01,0.87],1],8:[[0.92,1.13,1.14],1.15],9:[[0.99,1.25,1.26],1],10:[[0.96,0.98,0.85],1],11:[[0.87,1.01,1.06],0.83],12:[[1.05,1.06,0.95],1.2],13:[[1.12,1.31,1.29],1.1],14:[[1,1.05,1.05],1.05]}, // each boss's own [health, attack speed] by its place in the order, so they are all about as hard. Three healths are for level 10, 20 and 30
   BOSSHP(slot,L){const h=(T.BOSSES[slot]||[1])[0],x=clamp((L-10)/10,0,2),i=x<1?0:1;return h.length?lerp(h[i],h[i+1],x-i):h},
   BOSSHEALTH:1.03, // every boss's health, times this, on every difficulty
-  ELITE:3.125,  // the big brutes' health, times this. Getting past you costs the same men as before for the share of health he has left
+  ELITE:2.8125,  // the big brutes' health, times this. Getting past you costs the same men as before for the share of health he has left
   RENAME:2,     // Boss Tokens a new player name costs
   TILERAD:1.85, // how wide Domino's tiles hit
   get FLOOR(){return 1.05*((S.df===3||S.rr)&&S.te?1+T.TOOEASY*RW('easy'):1)},   // the difficulty floor, every mode: enemy and boss health, boss damage, attack rate, attack speed, poison and rabies, enemies per group and how fast they run, all times this
@@ -1337,7 +1337,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T01:23:59Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T01:31:35Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
