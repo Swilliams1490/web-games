@@ -174,7 +174,7 @@ const T={
   BANK:L=>L<=10&&S.df===3?.6:L<=5?.4:L<=10?.5:L<20?.75:.9, // (Hardcore: 60% up to level 10) share of the unspent coins you earned that goes to the gold bank when a run ends, by the level it ended on
   /* boss relic. cost: gold. coins, lives, shields, tags: what the stage starts with (tags: from, to). cap: most hearts and shields it can hold. level: how far along the stage plays. It runs on Hardcore numbers, then
      hp: the boss's health, pace: how often he attacks, both times this. tok: a win pays 3 Boss Tokens, and has these percent chances of a 4th and a 5th. Lucky adds to both. Too Easy left on adds a token for every teStep it makes the game harder, and the rest of a step is the chance of one more. A loss leaves 1 of the 4 pieces */
-  RELIC:{cost:12000,coins:10000,level:15,lives:3,shields:3,cap:5,tags:[5,8],hp:2,pace:1.25,tok:[50,30],teStep:.2},
+  RELIC:{cost:12000,coins:12000,level:15,lives:3,shields:3,cap:5,tags:[8,11],hp:2,pace:1.25,tok:[50,30],teStep:.2},
   REFUND:500,   // gold to refund one perk point, for every Boss Token it cost. The tokens come back
   TOOEASY:.05,  // Too Easy, Hardcore only: each point adds this much to the difficulty floor
   ADWAIT:15,        // seconds from opening the ad until the heart can be accepted
@@ -1337,7 +1337,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T00:56:26Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T00:58:41Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
