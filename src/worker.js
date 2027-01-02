@@ -24,7 +24,7 @@ const newCode = () => {
   return String(n % 1000000).padStart(6, "0");
 };
 // What a player keeps for good: w = Boss Tokens ever found, v = a counter that goes up with every change, t = the Boss Tree. [most steps, cost each], same as TREE in the game. used = tokens spent to keep a run going, on relic rerolls and on perks traded in for prestige, star = prestige stars, ad = the one free heart is gone.
-const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], pup: [1, 5], strike: [1, 6], wind: [1, 7], used: [5000, 1], ad: [1, 0], star: [99, 0] };
+const TREE = { gold: [5, 1], head: [4, 1], lv: [5, 1], div: [1, 3], plus: [5, 1], luck: [2, 1], tok: [5, 1], hit: [10, 1], shield: [1, 3], heart: [1, 3], arm: [1, 3], hag: [5, 1], easy: [10, 1], ride: [1, 5], chain: [1, 6], last: [1, 7], used: [5000, 1], ad: [1, 0], star: [99, 0] };
 const RENAME = 2; // Boss Tokens a new name costs, same as T.RENAME in the game
 const cleanPerm = (p) => {
   if (!p || typeof p !== "object" || !Number.isInteger(p.w) || p.w < 0 || p.w > 5000 || !Number.isInteger(p.v) || p.v < 0 || p.v > 1e6 || !p.t || typeof p.t !== "object") return null;
@@ -36,7 +36,7 @@ const cleanPerm = (p) => {
   return spent <= p.w ? { w: p.w, v: p.v, t, g, r } : null;
 };
 // Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. x and y = the same for relic fights. The badge is the one shown next to the name.
-const ACH = new Set("slick all l26 l50 n10 h10 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad hoard million".split(" "));
+const ACH = new Set("slick all l26 l50 n10 h10 h50 c10 c20 cl20 m500 m1000 m2500 noloss thread bite draw rocket pistol butter oops nemesis ad hoard million".split(" "));
 const cleanAch = (h) => {
   const o = { a: {}, k: {}, d: {}, x: {}, y: {} };
   if (!h || typeof h !== "object") return o;
@@ -218,6 +218,7 @@ export class Scores extends DurableObject {
     const got = new Set(), have = this.perm(id).h.a;
     for (const { level, squad, diff, perk } of this.sql.exec("SELECT level, squad, diff, perk FROM runs WHERE player = ?", id)) {
       for (const n of [500, 1000, 2500]) if (squad >= n) got.add("m" + n);
+      if (level >= 50 && diff === 2 && (!perk || have.l50)) got.add("h50"); // level 50 from level 1 was already proven
       if (perk && diff !== 3) continue;
       if (level >= 2) got.add("slick");
       if (level >= 10 && diff) got.add(["", "n10", "h10", "c10"][diff]);
