@@ -1535,7 +1535,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T18:30:22Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T18:48:02Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1600,6 +1600,8 @@ async function scores(level,done){if(S.dy&&level){const q={do:'dscore',token:min
 function showUpdate(v){$('upd').hidden=false;$('go').disabled=true;$('upd').onclick=()=>{$('upd').disabled=true;$('upd').firstChild.textContent='Updating… ';try{sessionStorage.setItem('ls.upd',v)}catch{}location.reload()}}
 async function checkVersion(){if(!API||VER==='dev')return;try{const q=await fetch('../../games.json?t='+Date.now(),{cache:'no-store'}),v=q.ok&&(await q.json()).find(g=>g.id==='laneshooter')?.updated;let tried='';try{tried=sessionStorage.getItem('ls.upd')}catch{}
   if(v&&v>VER&&v!==tried&&mode==='menu')showUpdate(v)}catch{}} // tried: they already reloaded for it and still got this one, so let them play
+const verLook=()=>{if(mode==='menu'&&!document.hidden&&$('upd').hidden)checkVersion()};
+if(API){setTimeout(verLook,1200);setInterval(verLook,20000);addEventListener('focus',verLook);document.addEventListener('visibilitychange',verLook)}
 const heard=d=>{if(d.taken)$('nmw').hidden=false;topRuns(d)};
 async function send(post,again){if(post&&gated())return;try{const q=post?await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...S.last,name:S.name,token:mine()?.token}),keepalive:true}):await fetch(API+'?run='+(S.rid||S.last?.run||''));if(q.ok)heard(await q.json());else if(q.status===401&&post&&!again){await checkMe();return send(post,1)}}catch{}}
 /* typing a name also puts it on the run that just ended */
