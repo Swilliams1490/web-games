@@ -1384,7 +1384,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T05:49:57Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T05:55:51Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1609,7 +1609,7 @@ function draw(dt){aoN=0;bridge();water.material.uniforms.t.value=time;let k=0;co
   drawZaps(mode==='pause'?0:dt);drawJets(mode==='pause'?0:dt);if(mode!=='pause')drawBoom(dt,mvd);
   for(let i=pops.length;i--;){const p=pops[i];p.t+=dt;p.s.position.y+=dt*2.2;p.s.material.opacity=clamp(2.2-p.t*2,0,1);if(p.t>1.1){p.s.kill();pops.splice(i,1)}}
   {const on=shT>0&&(mode==='play'||mode==='pause'),q=T.SHIELD-shT;dome2.visible=on;if(on){const u=dome2.material.uniforms,k=Math.min(1,q*9),rr=(1.25+.43*Math.sqrt(units.length))*(1.12-.12*k);dome2.position.set(px,0,0);dome2.scale.set(rr,Math.max(2.3,rr*.8),rr);u.a.value=k*(shT<.3?.45+.55*Math.abs(Math.sin(shT*42)):1);u.h.value=domeHit;u.t.value=time}}
-  tag.visible=mode==='play';tag.position.set(px,2.3,0);tag.set(squad);
+  tag.visible=mode==='play';tag.position.set(px,.35,.6+.28*Math.sqrt(units.length));tag.set(squad);
   shake=Math.max(0,shake-dt*2);if(matchMedia('(prefers-reduced-motion:reduce)').matches)shake=0;setCam();drawToken(dt);drawCash(dt);drawFx(dt,(mode==='play'||mode==='won'?T.SPEED*pcV:mode==='menu'?2:0)*dt);present()}
 /* the bubble */
 const dome2=new THREE.Mesh(new THREE.SphereGeometry(1,40,20,0,Math.PI*2,0,Math.PI*.5),new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{a:{value:0},h:{value:0},t:{value:0}},
