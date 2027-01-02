@@ -232,7 +232,7 @@ const T={
   SLICKSIDE:n=>n<2?0:Math.min(.11,.02*n),         // chance an attack brings a smaller second strike beside you
   SLICKWARN:n=>Math.max(1.13,1.25-.04*n),         // seconds of warning
   DOTT:1.9, DOTV:3.3, DOTLOCK:.55, // The Terrible Tabby: her red dot lives this long, follows you this fast, and holds still for the last part
-  MILL:{n:20,fast:[.5,3],gap:[8.4,7.8,7.4,7.1],hit:.45,far:50,tail:15}, // Sawmill: how many blades, meters between them on Easy, Normal, Hard, Hardcore, where the first one comes up, and meters before each of the last two, which can't be dodged
+  MILL:{n:20,fast:[.5,3],gap:[8.4,7.8,7.4,7.1],hit:.45,far:50,tail:15}, // Sawmill: how many blades, meters between them on Easy, Normal, Hard, Hardcore, where the first one comes up, and meters before the last one, which can't be dodged
   SMASHRAD:2.5, SMASHOFF:1.5, SMASH2:1.15, SMASHMISS:.35, // Googly Eyed Master of Smash: how wide each smash hits, how far from the middle it can land, the warning on his second one, and a smash that gets this share or less of what it could counts as a miss
   DIVINE:70, // SLICK: the most he can say he took, for a hit that gets everyone it could
   DRAW:.95,     // The Gunslinger: seconds from the aim line to the shot. Everyone else gives 1.25
@@ -1263,8 +1263,8 @@ function crossStep(e,dt,live){const hit=(a,b,z,w,l=0)=>{if(!live)return;for(cons
   else for(const c of e.cars){c.x+=CV*dt;if(c.x>1.5*CH)c.x-=3*CH;const x=c.x*c.d;if(!c.hk&&live&&Math.abs(x)<9&&Math.abs(e.z)<9){c.hk=1;snd('honk')}hit(x-c.v.l/2,x+c.v.l/2,e.z+c.z,c.v.w,c.l)}}
 function crossDraw(e){if(e.train){const t=e.train,f=!t.done&&e.z>-46&&Math.sin(time*9)>0,w=!t.done&&e.z>-46&&!f;t.m.visible=!!t.on&&!t.done;t.m.position.set(t.x*t.d,0,0);alarmA.color.setRGB(f?8:.25,f?.4:.03,f?.3:.03);alarmB.color.setRGB(w?8:.25,w?.4:.03,w?.3:.03);e.ed.visible=!t.done}
   else for(const c of e.cars)c.m.position.set(c.x*c.d,0,c.z)}
-/* Sawmill: the level's own saws, one after another. The last two copy where you are until they hit: shield them or pay */
-function millSet(){const q=T.MILL,n=q.n,L=[];seeded('mill'+S.level,()=>{const gap=q.gap[dfx()]*Math.max(.88,1-.04*Math.floor((S.level-1)/LOOP));for(let i=0,o=0;i<n;i++){const copy=i>=n-2;if(i)o+=copy?q.tail:gap;L.push({copy,ph:R()*6,v:q.fast[0]*(q.fast[1]/q.fast[0])**R(),o})}});
+/* Sawmill: the level's own saws, one after another. The one before the last is always slow. The last copies where you are until it hits: shield it or pay */
+function millSet(){const q=T.MILL,n=q.n,L=[];seeded('mill'+S.level,()=>{const gap=q.gap[dfx()]*Math.max(.88,1-.04*Math.floor((S.level-1)/LOOP));for(let i=0,o=0;i<n;i++){const copy=i===n-1;if(i)o+=copy?q.tail:gap;L.push({copy,ph:R()*6,v:i===n-2?.5:q.fast[0]*(q.fast[1]/q.fast[0])**R(),o})}});
   Object.assign(boss,{list:L,i:0,tr:0,hp:n,max:n,inv:0,z:-999,t:1e9,add:1e9});$('bossbar').classList.remove('inv')}
 function millBlade(q){saw(-T.MILL.far-q.o+boss.tr);const e=ents[ents.length-1];Object.assign(e,{mill:q,ph:q.ph,up:e.z>ZS+2?0:1});if(q.copy){e.x=px;e.t.material.color.set(0xff2038)}}
 function millStep(dt,live,mv){boss.tr+=mv;for(const q=T.MILL;boss.i<boss.list.length&&-q.far-boss.list[boss.i].o+boss.tr>=ZS;)millBlade(boss.list[boss.i++]);
@@ -1350,7 +1350,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T02:09:51Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T02:17:03Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
