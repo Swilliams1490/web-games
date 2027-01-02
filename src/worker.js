@@ -32,7 +32,7 @@ const cleanPerm = (p) => {
   let spent = 0;
   for (const k in TREE) { const n = p.t[k] || 0; if (!Number.isInteger(n) || n < 0 || n > TREE[k][0]) return null; if (n) t[k] = n; spent += n * TREE[k][1]; }
   const g = Number.isInteger(p.g) && p.g >= 0 && p.g <= 1e8 ? p.g : null; // gold bank. Pages from before it was there don't send one: theirs stays as it is
-  const r = Number.isInteger(p.r) && p.r >= 0 && p.r <= 1e6 ? p.r : null; // boss relic pieces, 4 to a relic. Same rule as gold for older pages
+  const r = Number.isInteger(p.r) && p.r >= 0 && p.r <= 1e6 ? p.r - p.r % 4 : null; // boss relics, 4 to a relic. There are no pieces any more, so what is left over goes. Same rule as gold for older pages
   return spent <= p.w ? { w: p.w, v: p.v, t, g, r } : null;
 };
 // Achievements: a = earned, k and d = bosses beaten and bosses that won, by their place in the order. x and y = the same for relic fights. The badge is the one shown next to the name.
@@ -154,6 +154,7 @@ export class Scores extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
     for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"], ["ach", "TEXT NOT NULL DEFAULT '{}'"], ["badge", "TEXT NOT NULL DEFAULT ''"], ["gold", "INTEGER NOT NULL DEFAULT 0"], ["relic", "INTEGER NOT NULL DEFAULT 0"]])
       if (!this.sql.exec("PRAGMA table_info(players)").toArray().some((q) => q.name === c)) this.sql.exec(`ALTER TABLE players ADD COLUMN ${c} ${d}`);
+    this.sql.exec("UPDATE players SET relic = relic - relic % 4 WHERE relic % 4 > 0"); // no more pieces of a relic: only whole ones stay
     // whose run it is: set only when the run was sent by someone signed in, never from the name. Empty = a guest's, or from before accounts.
     // Once: runs under a claimed name sent after it was claimed needed that sign-in, so they can be linked. Older ones stay unlinked.
     if (!this.sql.exec("PRAGMA table_info(runs)").toArray().some((c) => c.name === "player")) {
