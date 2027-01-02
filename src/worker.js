@@ -43,6 +43,13 @@ const cleanAch = (h) => {
   for (const id of ACH) if (h.a?.[id]) o.a[id] = 1;
   for (const c of ["k", "d", "x", "y"]) for (let i = 1; i <= 30; i++) { const n = h[c]?.[i]; if (Number.isInteger(n) && n > 0) o[c][i] = Math.min(n, 99999); }
   if (Number.isInteger(h.g) && h.g > 0) o.g = Math.min(h.g, 1e9); // all the gold ever banked, spent or not
+  // looks bought with gold. o: what is owned, w: what is worn (u uniform, h hat, b bullets, f flag)
+  const l = h.l, id = (x) => typeof x === "string" && /^[a-z]{2,8}$/.test(x);
+  if (l && typeof l === "object") {
+    o.l = { o: {}, w: {} };
+    for (const k of Object.keys(l.o || {}).slice(0, 80)) if (id(k) && l.o[k]) o.l.o[k] = 1;
+    for (const k of ["u", "h", "b", "f"]) if (id(l.w?.[k])) o.l.w[k] = l.w[k];
+  }
   return o;
 };
 // The daily run's day changes at midnight Eastern
@@ -63,7 +70,7 @@ export default {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
     const text = await request.text();
-    if (text.length > 3000) return json({ error: "too big" }, 413);
+    if (text.length > 6000) return json({ error: "too big" }, 413);
     let b;
     try { b = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
     if (!b || typeof b !== "object") return json({ error: "bad json" }, 400);
@@ -194,13 +201,13 @@ export class Scores extends DurableObject {
 
   top(run) {
     const [boards, perks] = [0, 1].map((perk) => [0, 1, 2, 3].map((diff) => {
-      const rows = this.sql.exec("SELECT r.run, r.rowid AS n, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.gone = 0 AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
+      const rows = this.sql.exec("SELECT r.run, r.rowid AS n, r.level, r.squad, r.name, r.secs, coalesce(p.badge, '') AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star, json_extract(p.ach, '$.l.w.u') AS uni FROM runs r LEFT JOIN players p ON p.id = r.player WHERE r.player <> '' AND r.gone = 0 AND r.diff = ? AND r.perk = ? ORDER BY r.level DESC, r.squad DESC, r.at ASC LIMIT 10", diff, perk).toArray();
       return { top: rows.map(({ run: _, ...q }) => q), me: run ? rows.findIndex((r) => r.run === run || r.run.startsWith(run + "-")) : -1 };
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
     const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
     // the most gold in the bank, one row per player
-    const gold = this.sql.exec("SELECT name, gold, badge, coalesce(json_extract(tree, '$.star'), 0) AS star FROM players WHERE gold > 0 ORDER BY gold DESC, seen ASC LIMIT 10").toArray();
+    const gold = this.sql.exec("SELECT name, gold, badge, coalesce(json_extract(tree, '$.star'), 0) AS star, json_extract(ach, '$.l.w.u') AS uni FROM players WHERE gold > 0 ORDER BY gold DESC, seen ASC LIMIT 10").toArray();
     return { ...boards[1], boards, perks, og, gold, daily: this.daily(), ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
   }
 
@@ -293,8 +300,9 @@ export class Scores extends DurableObject {
     if ((n.w > o.w || (n.w === o.w && n.v > o.v)) && n.w <= o.w + 25) this.sql.exec("UPDATE players SET won = ?, rev = ?, tree = ?, gold = ?, relic = ? WHERE id = ?", n.w, n.v, JSON.stringify(n.t), n.g ?? o.g, n.r ?? o.r, id);
     const h = { a: { ...o.h.a, ...ach.a }, k: { ...o.h.k }, d: { ...o.h.d }, x: { ...o.h.x }, y: { ...o.h.y } };
     if (ach.g || o.h.g) h.g = Math.max(ach.g || 0, o.h.g || 0);
+    if (ach.l || o.h.l) h.l = { o: { ...o.h.l?.o, ...ach.l?.o }, w: ach.l && (n.w > o.w || n.w === o.w && n.v >= o.v) ? ach.l.w : o.h.l?.w || {} }; // owned looks add up, the newest save says what is worn
     for (const c of ["k", "d", "x", "y"]) for (const i in ach[c]) h[c][i] = Math.max(h[c][i] || 0, ach[c][i]);
-    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d, x: o.h.x, y: o.h.y, ...(o.h.g ? { g: o.h.g } : {}) })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
+    if (JSON.stringify(h) !== JSON.stringify({ a: o.h.a, k: o.h.k, d: o.h.d, x: o.h.x, y: o.h.y, ...(o.h.g ? { g: o.h.g } : {}), ...(o.h.l ? { l: o.h.l } : {}) })) this.rare = null, this.sql.exec("UPDATE players SET ach = ? WHERE id = ?", JSON.stringify(h), id);
     if (badge !== null && (badge === "" || h.a[badge])) this.sql.exec("UPDATE players SET badge = ? WHERE id = ?", badge, id);
     return { perm: this.perm(id) };
   }
@@ -340,7 +348,7 @@ export class Scores extends DurableObject {
 
   // Today's list, and who won the last day anyone played before it
   daily() {
-    const day = today(), list = "SELECT p.name AS name, d.level AS level, d.squad AS squad, d.secs AS secs, d.done AS done, p.badge AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM daily d JOIN players p ON p.id = d.player WHERE d.level > 0 AND ", by = " ORDER BY d.level DESC, d.squad DESC, d.secs ASC, d.at ASC LIMIT ";
+    const day = today(), list = "SELECT p.name AS name, d.level AS level, d.squad AS squad, d.secs AS secs, d.done AS done, p.badge AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star, json_extract(p.ach, '$.l.w.u') AS uni FROM daily d JOIN players p ON p.id = d.player WHERE d.level > 0 AND ", by = " ORDER BY d.level DESC, d.squad DESC, d.secs ASC, d.at ASC LIMIT ";
     return { day, top: this.sql.exec(list + "d.day = ?" + by + "50", day).toArray(), last: this.sql.exec(list + "d.day = (SELECT max(day) FROM daily WHERE day < ? AND level > 0)" + by + "1", day).toArray()[0] || null };
   }
 
