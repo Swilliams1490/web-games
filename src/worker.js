@@ -181,7 +181,9 @@ export class Scores extends DurableObject {
     }));
     // og: every run from before accounts, all modes in one list. Nothing new can land here
     const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
-    return { ...boards[1], boards, perks, og, ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
+    // the most gold in the bank, one row per player
+    const gold = this.sql.exec("SELECT name, gold, badge, coalesce(json_extract(tree, '$.star'), 0) AS star FROM players WHERE gold > 0 ORDER BY gold DESC, seen ASC LIMIT 10").toArray();
+    return { ...boards[1], boards, perks, og, gold, ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
   }
 
   // Achievements the player's own scores prove but that were never handed out, such as from runs before there were any.
