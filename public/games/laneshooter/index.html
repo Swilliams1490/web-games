@@ -1352,7 +1352,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T05:33:11Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T05:33:34Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1607,7 +1607,9 @@ const rare=id=>{const q=board&&board.ach;if(!q||!q.n)return'';const c=Math.min(q
 let achQ=[],achT=0;const give=id=>{S.ach.a[id]=1;const t=ACHS[id][4]||0;if(t){S.won+=t;S.pv++;tokShow()}},earn=id=>{if(sim||S.ach.a[id]||!ACHS[id])return;give(id);save();pushPerm();achQ.push(id);if(!achT)achNext()};
 function achNext(){const id=achQ.shift(),e=$('achb');if(!id){achT=0;e.className='';return}const q=ACHS[id];e.innerHTML=medal(id,52)+`<span><small>Achievement</small><b>${q[1]}</b><i>${q[2]}${q[4]?'. +'+q[4]+' Boss Token':''}</i>${rare(id)?`<small>${rare(id)} ${rare(id).startsWith('1%')?'has':'have'} it</small>`:''}</span>`;e.className=mode==='play'?'on pl':'on';snd('tokrise');achT=setTimeout(()=>{e.className='';achT=setTimeout(achNext,350)},3800)}
 /* the patch notes, newest first. A new date at the top brings the dot back on the button */
-const NEWS=[['January 1, 2027, daily run update',[
+const NEWS=[['January 2, 2027, prestige update',[
+  ['Prestige',['Stars are worth more now, and you get some Boss Tokens back to start over with.']]]],
+['January 1, 2027, daily run update',[
   ['New boss',["Sawmill. Don't stop moving.",'There are 15 bosses now, and then they loop.']],
   ['Daily run',['One run a day, and everyone gets the same road.','One life, no perks, see how far you get.','New Daily list on the leaderboard. It starts over at midnight Eastern.']]]],
 ['January 1, 2027, gold and tokens update',[
