@@ -45,6 +45,8 @@ const cleanAch = (h) => {
   if (Number.isInteger(h.g) && h.g > 0) o.g = Math.min(h.g, 1e9); // all the gold ever banked, spent or not
   return o;
 };
+// The daily run's day changes at midnight Eastern
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 
 export default {
@@ -79,6 +81,12 @@ export default {
     if (b.do === "me") { const me = await board.who(key); return json(me || { error: "signed out" }, me ? 200 : 401); }
     if (b.do === "save") { const perm = cleanPerm(b.perm), d = perm && await board.saveFor(key, perm, cleanAch(b.perm.h), typeof b.badge === "string" ? b.badge : null); return d ? json(d, d.error ? 429 : 200) : json({ error: "bad save" }, 400); }
     if (b.do === "del") return (await board.remove(key)) ? json({ ok: true }) : json({ error: "signed out" }, 401);
+    if (b.do === "daily") { const d = await board.dailyStart(key); return json(d, d.error ? (d.error === "used" ? 409 : d.error === "slow down" ? 429 : 401) : 200); }
+    if (b.do === "dscore") {
+      if (typeof b.day !== "string" || !/^\d{4}-\d\d-\d\d$/.test(b.day) || !whole(b.level, 500) || !whole(b.squad, 100000)) return json({ error: "bad score" }, 400);
+      const d = await board.dailyScore(key, b.day, b.level, b.squad, whole(b.secs, 360000) ? b.secs : null, b.done === true);
+      return json(d, d.error ? 401 : 200);
+    }
     if (b.do === "drop") {
       if (!whole(b.n, 1e12)) return json({ error: "bad request" }, 400);
       const d = await board.drop(key, b.n, typeof b.run === "string" && RUN.test(b.run) ? b.run : "");
@@ -133,6 +141,8 @@ export class Scores extends DurableObject {
       this.sql.exec("UPDATE runs SET was = diff, diff = max(0, diff - 1)");
     }
     this.sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 1, made INTEGER NOT NULL, seen INTEGER NOT NULL)");
+    // one row per player per day. It is made when the try starts, so there is only ever one
+    this.sql.exec("CREATE TABLE IF NOT EXISTS daily (day TEXT NOT NULL, player TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 0, squad INTEGER NOT NULL DEFAULT 0, secs INTEGER, done INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (day, player))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS keys (token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)");
     for (const [c, d] of [["won", "INTEGER NOT NULL DEFAULT 0"], ["rev", "INTEGER NOT NULL DEFAULT 0"], ["tree", "TEXT NOT NULL DEFAULT '{}'"], ["ach", "TEXT NOT NULL DEFAULT '{}'"], ["badge", "TEXT NOT NULL DEFAULT ''"], ["gold", "INTEGER NOT NULL DEFAULT 0"], ["relic", "INTEGER NOT NULL DEFAULT 0"]])
@@ -191,7 +201,7 @@ export class Scores extends DurableObject {
     const og = this.sql.exec("SELECT level, squad, name, secs, diff FROM runs WHERE player = '' ORDER BY level DESC, squad DESC, at ASC LIMIT 100").toArray();
     // the most gold in the bank, one row per player
     const gold = this.sql.exec("SELECT name, gold, badge, coalesce(json_extract(tree, '$.star'), 0) AS star FROM players WHERE gold > 0 ORDER BY gold DESC, seen ASC LIMIT 10").toArray();
-    return { ...boards[1], boards, perks, og, gold, ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
+    return { ...boards[1], boards, perks, og, gold, daily: this.daily(), ach: this.rarity() }; // boards: clean runs. top and me on their own are its normal list, for pages opened before there were more
   }
 
   // Achievements the player's own scores prove but that were never handed out, such as from runs before there were any.
@@ -295,6 +305,7 @@ export class Scores extends DurableObject {
     if (!id) return false; // id is never empty here, so OG runs (player = '') are out of reach
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM runs WHERE player = ?", id);
+      this.sql.exec("DELETE FROM daily WHERE player = ?", id);
       this.sql.exec("DELETE FROM keys WHERE player = ?", id);
       this.sql.exec("DELETE FROM tries WHERE k = ? OR k = ?", "name:" + id, "save:" + id);
       this.sql.exec("DELETE FROM players WHERE id = ?", id);
@@ -322,8 +333,34 @@ export class Scores extends DurableObject {
       this.sql.exec("UPDATE players SET id = ?, name = ?, code = ?, rev = ?, tree = ? WHERE id = ?", to, name, kept ? keepHash : newHash, o.v, JSON.stringify(o.t), id);
       this.sql.exec("UPDATE keys SET player = ? WHERE player = ?", to, id);
       this.sql.exec("UPDATE runs SET player = ?, name = ? WHERE player = ?", to, name, id);
+      this.sql.exec("UPDATE daily SET player = ? WHERE player = ?", to, id);
     });
     return { kept, perm: o };
+  }
+
+  // Today's list, and who won the last day anyone played before it
+  daily() {
+    const day = today(), list = "SELECT p.name AS name, d.level AS level, d.squad AS squad, d.secs AS secs, d.done AS done, p.badge AS badge, coalesce(json_extract(p.tree, '$.star'), 0) AS star FROM daily d JOIN players p ON p.id = d.player WHERE d.level > 0 AND ", by = " ORDER BY d.level DESC, d.squad DESC, d.secs ASC, d.at ASC LIMIT ";
+    return { day, top: this.sql.exec(list + "d.day = ?" + by + "50", day).toArray(), last: this.sql.exec(list + "d.day = (SELECT max(day) FROM daily WHERE day < ? AND level > 0)" + by + "1", day).toArray()[0] || null };
+  }
+
+  // Starts today's try. A second one is refused, except within a minute of a start that got no score, in case the answer never arrived
+  dailyStart(token) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player, day = today(), now = Date.now();
+    if (!id) return { error: "signed out" };
+    if (!this.allow("daily:" + id, 60)) return { error: "slow down" };
+    const old = this.sql.exec("SELECT level, done, at FROM daily WHERE day = ? AND player = ?", day, id).toArray()[0];
+    if (old && (old.level || old.done || now - old.at > 60000)) return { error: "used", ...this.top("") };
+    this.sql.exec("INSERT OR IGNORE INTO daily (day, player, at) VALUES (?, ?, ?)", day, id, now);
+    return this.top("");
+  }
+
+  dailyScore(token, day, level, squad, secs, done) {
+    const id = token && this.sql.exec("SELECT player FROM keys WHERE token = ?", token).toArray()[0]?.player;
+    if (!id) return { error: "signed out" };
+    const old = this.sql.exec("SELECT level, done FROM daily WHERE day = ? AND player = ?", day, id).toArray()[0];
+    if (old && !old.done && level <= old.level + 3) this.sql.exec("UPDATE daily SET level = max(level, ?), squad = max(squad, ?), secs = max(coalesce(secs, 0), ?), done = ? WHERE day = ? AND player = ?", level, squad, secs ?? 0, done ? 1 : 0, day, id);
+    return this.top("");
   }
 
   // Takes one of the player's own runs off the lists. The first three places of every list are locked. OG runs have no player, so they can't be reached.
