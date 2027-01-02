@@ -193,7 +193,7 @@ const T={
   GUNROLL:[0,70,20,7,2,1],   // pod odds in percent: SMG, Rifle, Shotgun, Minigun, Rockets. Each clover is one more roll, best one wins
   /* surprise levels. odds: chance a level from `from` on is one, never two in a row, never on a relic. Blackout: coins times this. Rush: guards times this, and coins in each gold barrel by level. Stampede: how many run at you by level, how fast, and how much of your firepower they take */
   SURPRISE:{from:3,odds:1/6,dark:1.5,guards:1.35,barrel:L=>8+L,herd:L=>Math.min(105,24+L*3.2),waves:[[.5,.6],[.69,.8],[.88,1]],per:4,run:5.5,tough:L=>.8+Math.min(L,25)*.14,cow:1.7},
-  GOLDX:[0,0,.6,.28,.12], // gold gates: chance of x2, x3 and x4. Every coin you earn is worth that much for the rest of this level and all of the next. They don't multiply each other: the best one counts
+  GOLDX:[0,0,.6,.28,.12], // gold gates: chance of x2, x3 and x4. Every coin you earn is worth that much for the rest of the level, and they multiply each other: x2 then x3 is x6
   GOLDBAR:.10, GOLDBARX:.25, // chance a barrel is gold and holds double; with Gold Hoops
   PENNYX:2,                  // Lucky Penny: hearts show up this much more often
   SHIELDMAX:3,      // shield slots, on every level
@@ -257,7 +257,7 @@ const pct=q=>n=>'+'+Math.round((q**n-1)*100)+'%',UPS=[['dmg','Damage',pct(1.12)]
 const BOSSES=[['Old Bones',1],['Big Tony',0],['The Collector',1],['Tank',0],['Last Rites',1],['Knuckles',0]];let lastB=-1; // 1 = reaper, 0 = big guy
 
 /* save */
-let S={gx:{},ev:0,evl:0,evp:0,rr:0,rq:0,rl:0,scb:-1,sc:-1,bag:[],gold:0,ge:0,lb:null,te:1,ach:{a:{},k:{},d:{},b:''},po:0,mk:0,bt:0,cs:0,off:0,adt:0,rt:0,got:0,won:0,pv:0,tree:{},st:1,pick:1,roll:[],df:1,dl:0,dv:0,cl:0,gh:0,lp:0,tags:0,bh:0,ht:0,bs:0,level:1,lives:T.MAXLIFE,lx:0,name:'',rid:'',rsq:0,sh:0,best:1,coins:0,dmg:0,rate:0,squad:0,coin:0,mute:false,va:80,vm:62,vg:70,ve:72,vv:0};
+let S={ev:0,evl:0,evp:0,rr:0,rq:0,rl:0,scb:-1,sc:-1,bag:[],gold:0,ge:0,lb:null,te:1,ach:{a:{},k:{},d:{},b:''},po:0,mk:0,bt:0,cs:0,off:0,adt:0,rt:0,got:0,won:0,pv:0,tree:{},st:1,pick:1,roll:[],df:1,dl:0,dv:0,cl:0,gh:0,lp:0,tags:0,bh:0,ht:0,bs:0,level:1,lives:T.MAXLIFE,lx:0,name:'',rid:'',rsq:0,sh:0,best:1,coins:0,dmg:0,rate:0,squad:0,coin:0,mute:false,va:80,vm:62,vg:70,ve:72,vv:0};
 const RW=k=>S.tree[k]||0,TR=k=>S.po&&!S.rr?0:RW(k),spent=()=>Object.keys(T.TREE).reduce((a,k)=>a+RW(k)*T.TREE[k].cost,0)+RW('used'),bank=()=>S.won-spent(); // the tree, and the Boss Tokens left to spend
 const lvl=k=>S[k]+T.TREELV*TR('lv'); // an upgrade with the free levels from the tree on top. Prices only count the bought ones
 const HC=()=>S.df===3&&!S.rr,dfx=()=>S.rr?3:S.df,SURV=['hit','shield','heart','arm','wind'],star=()=>RW('star'),starOn=()=>S.po||S.rr?0:Math.min(T.PRES.cap,star()),treeSpent=()=>Object.keys(T.TREE).reduce((a,k)=>a+RW(k)*T.TREE[k].cost,0),NOHC=['ht','bs','bh','lp'],TE=k=>HC()?0:TR(k); // Hardcore: Hard, with one life and 2 shields. The Survival branch and these Dog Tag items are off
@@ -1145,7 +1145,7 @@ let hdN=0;const hdHit=()=>++hdN%T.SURPRISE.per===0; // every 4th runner costs a 
 function herd(z){const q=T.SURPRISE,L=S.level,cow=SCENES[scAt].n==='Farm',e=eff()*q.tough(L)*(cow?q.cow:1)*DF(),n=Math.min(MB-bots.length,Math.round(q.herd(L)*(q.waves[S.hw++]||[0,1])[1])),ty=cow?8:2,wide=cow?1.15:.72,per=Math.floor(8/wide);
   for(let i=0;i<n;i++){const c=i%per,h=Math.max(1,e/n);bots.push({ty,x:clamp((c-(per-1)/2)*wide+rnd(-.2,.2),-4.1,4.1),z:z-Math.floor(i/per)*(cow?2.5:1.3)-rnd(0,.7),hp:h,max:h,s:cow?rnd(.92,1.1):rnd(.94,1.08),ph:R(),v:q.run*rnd(.96,1.05),fl:0,c:rnd(.8,1.15),herd:1})}
   toast(cow?'Cow stampede!':'Stampede!');snd('stomp');if(cow)snd('moo')}
-function start(){clear();for(const l in S.gx||={})if(+l<S.level||+l>S.level+1)delete S.gx[l];evRoll();akT=5;ak=null;pup.go=null;if(S.rr)S.rf=1;if(!S.dl){S.dl=1;S.b0=S.best;save()}if(tab!==null||ptab!==null){tab=ptab=null;topRuns()}sqMax=1+lvl('squad');S.sh=Math.min(S.sh,shCap());plan=makePlan(S.level);if(S.ev===2)plan=plan.map(k=>k==='gate'&&R()<.5||k==='saw'?'barrel':k);S.hw=0;hdN=0;if(S.ev===3)for(const[f]of T.SURPRISE.waves){const i=Math.floor(plan.length*f);plan[i]='herd';plan[i+1]='calm'}lifeRow=!HC()&&R()<T.LIFEDROP*(S.lp?T.PENNYX:1)+luck()/100?2+Math.floor(R()*(plan.length-3)):-1;row=0;dist=0;nextRow=0;squad=1+lvl('squad');units=[];gun=gunTop=TE('arm')?1:0;I.gun.geometry=gunGeo[gun];cash=null;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';if(!sim)lock();sync();$('menu').hidden=true;hud();toast(S.rr?bossName()+'!':tier()&&S.level%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(S.df===1?'':' · '+T.DIFF[S.df][0])+(goldX()>1?' · Gold ×'+goldX():''));if(S.ev&&!sim){const k=S.ev;setTimeout(()=>{if(mode==='play')toast(['','Blackout!','Gold rush!','Stampede level!'][k])},1250);snd(['','dim','gate','stomp'][k])}lastL=S.lives}
+function start(){clear();gateX=1;evRoll();akT=5;ak=null;pup.go=null;if(S.rr)S.rf=1;if(!S.dl){S.dl=1;S.b0=S.best;save()}if(tab!==null||ptab!==null){tab=ptab=null;topRuns()}sqMax=1+lvl('squad');S.sh=Math.min(S.sh,shCap());plan=makePlan(S.level);if(S.ev===2)plan=plan.map(k=>k==='gate'&&R()<.5||k==='saw'?'barrel':k);S.hw=0;hdN=0;if(S.ev===3)for(const[f]of T.SURPRISE.waves){const i=Math.floor(plan.length*f);plan[i]='herd';plan[i+1]='calm'}lifeRow=!HC()&&R()<T.LIFEDROP*(S.lp?T.PENNYX:1)+luck()/100?2+Math.floor(R()*(plan.length-3)):-1;row=0;dist=0;nextRow=0;squad=1+lvl('squad');units=[];gun=gunTop=TE('arm')?1:0;I.gun.geometry=gunGeo[gun];cash=null;rateMul=1;earned=0;px=tx=0;mults=0;mode='play';if(!sim)lock();sync();$('menu').hidden=true;hud();toast(S.rr?bossName()+'!':tier()&&S.level%T.STEP===0&&S.lives===lastL?'Danger level '+(tier()+1)+'!':'Level '+S.level+(S.df===1?'':' · '+T.DIFF[S.df][0]));if(S.ev&&!sim){const k=S.ev;setTimeout(()=>{if(mode==='play')toast(['','Blackout!','Gold rush!','Stampede level!'][k])},1250);snd(['','dim','gate','stomp'][k])}lastL=S.lives}
 let lastL=S.lives,shT=0,lifeRow=-1,sqMax=0,shove=0,gasT=0,rabT=0,rabN=0,rabK=0,rabA=0;
 /* full protection for a moment: nothing at all can cost you men while it is up */
 /* one shield shape per slot: full, half or empty */
@@ -1166,7 +1166,7 @@ function loseUnit(u){if(shT>0){if(domeHit<.3)snd('block');domeHit=1;return}burst
 /* an enemy got past alive: costs one squad member. A brute costs one per T.BRUTE health he has left */
 function leak(b){if(shT>0)return blocked(b.x,2);const n=b.elite?Math.max(1,Math.ceil(b.hp/T.BRUTE/T.ELITE)):1;for(const u of units.slice(-Math.min(n,14))){burst(u.x,.7,u.z,0x6e6a58,3);fall(I.sq[u.v],u,SQ[u.v].T.value,-1)}pop('−'+n,b.x,1.8,3,'#ff8b98',b.elite?2:1.3);snd(b.elite?'boom':'bad');if(b.elite)shake=Math.max(shake,.8);addSquad(-n)}
 const _c=new THREE.Color();function burst(x,y,z,col,n){if(sim)return;_c.set(col);const q=Math.min(3,1+n/12|0);for(let i=0;i<q;i++)puff(x+rnd(-.2,.2),y+rnd(-.1,.4),z+rnd(-.2,.2),.45+n*.018,[_c.r*.35+.09,_c.g*.35+.075,_c.b*.35+.075],{a:.55,T:rnd(.5,.95)});if(n>=16)puff(x,y+.3,z,1.6,[5,2.2,.7],{g:1,a:1,T:.18,gr:.6});for(let i=0;i<n;i++){if(bits.length>=500)bits.shift();bits.push({x,y,z,vx:rnd(-3.4,3.4),vy:rnd(1.5,6),vz:rnd(-5,1.5),t:rnd(.4,.9),c:col,s:rnd(.4,1.2)})}}
-const goldX=()=>S.rr?1:S.gx?.[S.level]||1,rollGold=()=>{let q=R(),n=2;while(n<4&&(q-=T.GOLDX[n])>=0)n++;return n}; // S.gx: level -> what coins are worth on it
+let gateX=1;const goldX=()=>S.rr?1:gateX,rollGold=()=>{let q=R(),n=2;while(n<4&&(q-=T.GOLDX[n])>=0)n++;return n};
 function coins(n){earned+=goldX()*n*1.15**lvl('coin')*(1+T.PRES.coins*starOn())*(S.ev===1?T.SURPRISE.dark:1)}
 
 /* ---- things on the road ---- */
@@ -1336,7 +1336,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T00:06:23Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T00:16:35Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
@@ -1396,7 +1396,7 @@ const HEADS=()=>[1,5,10,15,20].slice(0,1+TE('head')); // Hardcore always starts 
 function fresh(at){if(!HEADS().includes(at))at=1;while(S.roll.length<19){let g=1,q=R()*100;while(g<T.TAGROLL.length&&(q-=T.TAGROLL[g-1])>=0)g++;S.roll.push(g)}
   Object.assign(S,{level:at,st:at,pick:HC()||S.po?S.pick:at,coins:T.TREEGOLD*TR('gold')+(T.HEADGOLD[at]||0),tags:S.roll.slice(0,at-1).reduce((a,b)=>a+b,0),ht:0,bs:0,bh:0,cl:0,gh:0,lp:0,dmg:0,rate:0,squad:0,coin:0,sh:0});S.lives=maxLife();lastL=S.lives} // the Dog Tags are real rolls, made once per run
 const cashOut=()=>{const have=Math.floor(Math.min(S.coins,S.ge));return{have,n:Math.floor(have*T.BANK(S.level))}},goldIn=()=>{const L=S.level,{have,n}=cashOut();S.lb=have>0?{have,n,p:Math.round(T.BANK(L)*100)}:null;S.ge=0;if(n>0){S.gold+=n;S.pv++;pushPerm()}};
-function wipe(){goldIn();setTimeout(tokShow);S.old={level:S.level,coins:S.coins,dmg:S.dmg,rate:S.rate,squad:S.squad,coin:S.coin,sh:S.sh,lives:S.lives};Object.assign(S,{gx:{},scb:-1,evl:0,evp:0,sw:0,dl:0,rid:'',rsq:0,rt:0,got:0,mk:0,bt:0,cs:0,off:0,adt:0,lives:T.MAXLIFE,tags:0,ht:0,bs:0,bh:0,cl:0,gh:0,lp:0,sh:0,level:1,coins:0,dmg:0,rate:0,squad:0,coin:0,roll:[]});fresh(S.pick);save()}
+function wipe(){goldIn();setTimeout(tokShow);S.old={level:S.level,coins:S.coins,dmg:S.dmg,rate:S.rate,squad:S.squad,coin:S.coin,sh:S.sh,lives:S.lives};Object.assign(S,{scb:-1,evl:0,evp:0,sw:0,dl:0,rid:'',rsq:0,rt:0,got:0,mk:0,bt:0,cs:0,off:0,adt:0,lives:T.MAXLIFE,tags:0,ht:0,bs:0,bh:0,cl:0,gh:0,lp:0,sh:0,level:1,coins:0,dmg:0,rate:0,squad:0,coin:0,roll:[]});fresh(S.pick);save()}
 const adOk=()=>!HC()&&!RW('ad')&&S.level>T.ADAFTER[S.df]; // one free heart is there for this run
 let adTick=0;const adLeft=()=>Math.ceil((S.adt-Date.now())/1000); // S.adt: when the heart can be accepted, 0 until the ad was opened. Saved, so a reload doesn't open it again
 function adLook(){const on=S.off===2&&adOk(),n=adLeft(),b=$('adb');$('ad').hidden=!on||!!S.adt;b.hidden=!on||!S.adt;$('con').disabled=on&&n>0;b.className='ad '+(n>0?'wait':'ready');b.disabled=n>0;const t=n>0?'Your heart in '+n:'Accept your heart';if(b.textContent!==t)b.textContent=t;if(on&&S.adt&&n>0){if(!adTick)adTick=setInterval(adLook,200)}else if(adTick){clearInterval(adTick);adTick=0;if(on)snd('gate')}}
@@ -1492,7 +1492,7 @@ function step(dt){time+=dt;if(mode==='play'&&pcT<90){const was=pcT;pcT+=dt;if(wa
         if(shT>0&&((e.kind==='add'&&v<0)||(e.kind==='div'&&v<3))){blocked(px,-1);continue}
         if(e.kind==='mul'){const a=squad*(v-1);pop('×'+v,px,2.6,-1,v>2?'#ffe07a':'#d9b8ff',v>2?2.5:1.8);addSquad(a);snd('gate')}
         else if(e.kind==='div'){const i=clamp(v,0,6),n=DIV[i]<1?Math.max(1,Math.ceil(squad*DIV[i])):Math.ceil(squad*DIV[i]-1e-6);pop(DN[i],px,2.6,-1,i<3?'#ff8ac8':i===3?'#9fe6ff':i===4?'#d9b8ff':'#ffe07a',i>4?2.5:1.8);snd(i<3?'bad':'gate');if(i<3)shake=.7;addSquad(n-squad)}
-        else if(e.kind==='rate'){if(!S.rr){S.gx??={};for(const l of[S.level,S.level+1])S.gx[l]=Math.max(S.gx[l]||1,v);save()}pop('Gold ×'+v+'!',px,2.6,-1,'#ffd34d',v>2?2.2:1.8);snd('gate');snd('cash')}
+        else if(e.kind==='rate'){gateX*=v;pop('Gold ×'+gateX+'!',px,2.6,-1,'#ffd34d',gateX>2?2.2:1.8);snd('gate');snd('cash')}
         else{pop((v>=0?'+':'−')+Math.abs(v),px,2.6,-1,v>=0?'#8fe4ff':'#ff8b98',1.8);snd(v>=0?'gate':'bad');if(v<0)shake=.6;addSquad(v)}}}}
     else if(e.cr)crossStep(e,dt,live);
     else if(e.k==='saw'){e.x=Math.sin(time*1.5+e.ph)*3.3;if(live)for(const u of[...units])if(Math.hypot(u.x-e.x,u.z-e.z)<e.r+.15){e.max??=Math.max(2,Math.ceil(units.length*.4));if((e.got=(e.got||0)+1)>e.max)break;loseUnit(u)}} // a saw can take 40% of the squad at most
@@ -1579,7 +1579,10 @@ const rare=id=>{const q=board&&board.ach;if(!q||!q.n)return'';const c=Math.min(q
 let achQ=[],achT=0;const give=id=>{S.ach.a[id]=1;const t=ACHS[id][4]||0;if(t){S.won+=t;S.pv++;tokShow()}},earn=id=>{if(sim||S.ach.a[id]||!ACHS[id])return;give(id);save();pushPerm();achQ.push(id);if(!achT)achNext()};
 function achNext(){const id=achQ.shift(),e=$('achb');if(!id){achT=0;e.className='';return}const q=ACHS[id];e.innerHTML=medal(id,52)+`<span><small>Achievement</small><b>${q[1]}</b><i>${q[2]}${q[4]?'. +'+q[4]+' Boss Token':''}</i>${rare(id)?`<small>${rare(id)} ${rare(id).startsWith('1%')?'has':'have'} it</small>`:''}</span>`;e.className=mode==='play'?'on pl':'on';snd('tokrise');achT=setTimeout(()=>{e.className='';achT=setTimeout(achNext,350)},3800)}
 /* the patch notes, newest first. A new date at the top brings the dot back on the button */
-const NEWS=[['January 1, 2027, boss 14 update',[
+const NEWS=[['January 1, 2027, gold gate update',[
+  ['Gates',['Fire rate gates are gone. Gold gates took their place: 2 to 4 times the gold for the rest of the level, and they stack.']],
+  ['Leaderboard',['Rank numbers are back.']]]],
+['January 1, 2027, boss 14 update',[
   ['New boss',["Googly Eyed Master of Smash: he smashes. That's it. That's the boss.",'There are 14 bosses now, and then they loop.']],
   ['Surprise levels',['Some levels now come with a surprise: Blackout, Gold rush or Stampede.']],
   ['Other changes',['SLICK talks now.',"Achievements pop up in front of your squad, so they don't block what's coming.",'Pop-up text no longer hides behind the top bar.']]]],
