@@ -232,7 +232,7 @@ const T={
   SLICKSIDE:n=>n<2?0:Math.min(.11,.02*n),         // chance an attack brings a smaller second strike beside you
   SLICKWARN:n=>Math.max(1.13,1.25-.04*n),         // seconds of warning
   DOTT:1.9, DOTV:3.3, DOTLOCK:.55, // The Terrible Tabby: her red dot lives this long, follows you this fast, and holds still for the last part
-  MILL:{n:20,gap:[9.6,9,8.5,8.2],far:50,tail:15}, // Sawmill: how many blades, meters between them on Easy, Normal, Hard, Hardcore, where the first one comes up, and meters before each of the last two, which can't be dodged
+  MILL:{n:20,gap:[8.7,8.1,7.7,7.4],far:50,tail:15}, // Sawmill: how many blades, meters between them on Easy, Normal, Hard, Hardcore, where the first one comes up, and meters before each of the last two, which can't be dodged
   SMASHRAD:2.5, SMASHOFF:1.5, SMASH2:1.15, SMASHMISS:.35, // Googly Eyed Master of Smash: how wide each smash hits, how far from the middle it can land, the warning on his second one, and a smash that gets this share or less of what it could counts as a miss
   DIVINE:70, // SLICK: the most he can say he took, for a hit that gets everyone it could
   DRAW:.95,     // The Gunslinger: seconds from the aim line to the shot. Everyone else gives 1.25
@@ -1350,7 +1350,7 @@ function drawToken(dt){if(!tk)return;const t=tk.t+=dt,K=tk.K,hh=tk.h,spin=hh?Mat
 function over(win){if(mode!=='play')return;if(!win&&TR('wind')&&!HC()&&!S.sw){S.sw=1;shT=T.WIND.shield;squad=Math.max(T.WIND.min,Math.round(sqMax*T.WIND.share));units=[];sync();if(!sim){save();toast('Second wind!');wave(px,0,3,[.5,1.4,.9],.6)}snd('shup');return}if(!win)achDie();mode=win?'won':'lost';endT=win?1.6:1.1;snd(win?'win':'lose');if(win){coins(20+S.level*6);toast('Level '+S.level+' clear!')}}
 /* top runs, shared by everyone who plays on the site. Only a level and a squad size are sent, with a random id for the run so it holds one line.
    Anywhere without the score service (the preview copy, a saved file) the list just stays hidden */
-const VER='2027-01-02T02:02:16Z'; // build.sh puts the site's version stamp here
+const VER='2027-01-02T02:04:39Z'; // build.sh puts the site's version stamp here
 const API=location.protocol==='https:'&&!/claude/.test(location.hostname)||location.hostname==='localhost'?'../../api/scores':'';
 const rid=()=>S.rid||(S.rid=[...crypto.getRandomValues(new Uint8Array(12))].map(v=>v.toString(16).padStart(2,'0')).join(''));
 const clock=n=>{if(!(n>0))return'–';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,q=String(Math.floor(n%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+q:m+':'+q}; // – for runs from before the time was kept
